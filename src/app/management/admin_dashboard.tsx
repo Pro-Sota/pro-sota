@@ -231,7 +231,7 @@ const taskHref = (task: Task) =>
     : "/management/tasks";
 
 const focusRing =
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2";
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#002950] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F7F7F5]";
 
 /* -------------------------------------------------------------------------- */
 /* UI primitives                                                              */
@@ -254,7 +254,7 @@ function Panel({
 }) {
   return (
     <section
-      className={`flex min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm ${className}`}
+      className={`flex min-w-0 flex-col overflow-hidden rounded-xl border border-[#E8E4DC] bg-white shadow-sm ${className}`}
     >
       <header className="flex items-center justify-between gap-3 px-5 pb-3 pt-4">
         <div className="min-w-0">
@@ -272,7 +272,7 @@ function Panel({
         {href && (
           <Link
             href={href}
-            className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1.5 text-xs text-slate-500 transition-colors hover:bg-slate-100 hover:text-black ${focusRing}`}
+            className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1.5 text-xs text-slate-500 transition-colors hover:bg-[#F7F7F5] hover:text-[#002950] ${focusRing}`}
           >
             {hrefLabel}
             <ArrowUpRight className="h-3 w-3" />
@@ -298,7 +298,7 @@ function Empty({
 }) {
   return (
     <div className="flex flex-col items-center px-4 py-8 text-center">
-      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-[#F7F7F5] text-slate-400">
         <Icon className="h-5 w-5" />
       </div>
 
@@ -322,7 +322,7 @@ function Bar({
 
   return (
     <div
-      className="h-1.5 overflow-hidden rounded-full bg-slate-100"
+      className="h-1.5 overflow-hidden rounded-full bg-[#F0EEE9]"
       role="progressbar"
       aria-valuenow={width}
       aria-valuemin={0}
@@ -339,7 +339,7 @@ function Bar({
 function Avatar({ name }: { name: string }) {
   return (
     <div
-      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs text-slate-700"
+      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F0EEE9] text-xs text-slate-700"
       title={name}
       aria-label={name}
     >
@@ -364,7 +364,7 @@ function Metric({
   return (
     <Link
       href={href}
-      className={`group flex min-w-0 items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-3.5 transition-colors hover:border-slate-400 hover:bg-slate-50 ${focusRing}`}
+      className={`group flex min-w-0 items-center justify-between gap-3 rounded-xl border border-[#E8E4DC] bg-white px-3.5 py-3.5 transition-colors hover:border-[#002950]/30 hover:bg-[#FCFBF9] ${focusRing}`}
     >
       <div className="min-w-0">
         <p className="truncate text-[11px] text-slate-500">
@@ -382,7 +382,7 @@ function Metric({
         )}
       </div>
 
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600 transition-colors group-hover:bg-slate-200 group-hover:text-black">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F0EEE9] text-slate-600 transition-colors group-hover:bg-[#E8E4DC] group-hover:text-[#002950]">
         <Icon className="h-4 w-4" />
       </span>
     </Link>
@@ -399,7 +399,7 @@ function DashboardSection({
   description: string;
 }) {
   return (
-    <div className="flex flex-col gap-1 border-b border-slate-200 pb-3 sm:flex-row sm:items-end sm:justify-between">
+    <div className="flex flex-col gap-1 border-b border-[#E8E4DC] pb-3 sm:flex-row sm:items-end sm:justify-between">
       <div>
         <p className="text-[10px] uppercase tracking-[0.16em] text-slate-500">
           {eyebrow}
@@ -882,7 +882,7 @@ export default function AdminDashboard({
   /* Render */
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800">
+    <div className="min-h-screen bg-[#F7F7F5] text-slate-800">
       <div className="mx-auto w-full max-w-[1440px] space-y-6 px-4 py-6 sm:px-7 lg:px-9 lg:py-8">
 
         {/* Header */}
@@ -906,8 +906,8 @@ export default function AdminDashboard({
             {actions.map((action) => {
               const className = `inline-flex items-center gap-2 rounded-lg px-3.5 py-2.5 text-xs transition-colors ${focusRing} ${
                 action.primary
-                  ? "bg-black text-white hover:bg-slate-800"
-                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 hover:text-black"
+                  ? "bg-[#002950] text-white hover:bg-[#003B70]"
+                  : "border border-[#E8E4DC] bg-white text-slate-700 hover:border-[#002950]/30 hover:bg-[#FCFBF9] hover:text-[#002950]"
               }`;
 
               const content = (
@@ -949,7 +949,7 @@ export default function AdminDashboard({
             <Link
               key={item.label}
               href={item.href}
-              className={`group flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3.5 transition-colors hover:border-slate-400 ${focusRing}`}
+              className={`group flex items-center gap-3 rounded-xl border border-[#E8E4DC] bg-white px-4 py-3.5 transition-colors hover:border-[#002950]/30 hover:bg-[#FCFBF9] ${focusRing}`}
             >
               <span
                 className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${item.tone}`}
@@ -967,7 +967,7 @@ export default function AdminDashboard({
                 </span>
               </span>
 
-              <ArrowUpRight className="ml-auto h-4 w-4 shrink-0 text-slate-300 opacity-0 transition-opacity group-hover:opacity-100" />
+              <ArrowUpRight className="ml-auto h-4 w-4 shrink-0 text-slate-300 opacity-0 transition-opacity group-hover:text-[#002950] group-hover:opacity-100" />
             </Link>
           ))}
         </section>
@@ -1068,7 +1068,7 @@ export default function AdminDashboard({
               ))}
             </div>
 
-            <div className="border-t border-slate-100 px-3 pt-3">
+            <div className="border-t border-[#F0EEE9] px-3 pt-3">
               <p className="mb-2 text-xs text-slate-400">Leads recentes</p>
 
               {recentLeads.length === 0 ? (
@@ -1082,7 +1082,7 @@ export default function AdminDashboard({
                   {recentLeads.map((lead) => (
                     <li
                       key={lead.lead_id}
-                      className="flex items-center justify-between gap-3 rounded-lg px-2 py-2.5 hover:bg-slate-50"
+                      className="flex items-center justify-between gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-[#FCFBF9]"
                     >
                       <div className="min-w-0">
                         <p className="truncate text-sm text-black">
@@ -1151,7 +1151,7 @@ export default function AdminDashboard({
                   ).length,
                 },
               ].map((item) => (
-                <div key={item.label} className="rounded-lg bg-slate-50 p-3">
+                <div key={item.label} className="rounded-lg bg-[#F7F7F5] p-3">
                   <p className="text-xs text-slate-400">{item.label}</p>
                   <p className="mt-1 text-xl tabular-nums text-black">
                     {item.value}
@@ -1160,7 +1160,7 @@ export default function AdminDashboard({
               ))}
             </div>
 
-            <div className="border-t border-slate-100 px-3 pt-3">
+            <div className="border-t border-[#F0EEE9] px-3 pt-3">
               <p className="mb-2 text-xs text-slate-400">Pedidos recentes</p>
 
               {recentBriefs.length === 0 ? (
@@ -1235,7 +1235,7 @@ export default function AdminDashboard({
               ].map((item) => (
                 <div
                   key={item.label}
-                  className="flex items-center gap-3 rounded-lg bg-slate-50 p-3"
+                  className="flex items-center gap-3 rounded-lg bg-[#F7F7F5] p-3"
                 >
                   <span
                     className={`flex h-8 w-8 items-center justify-center rounded-lg ${item.tone}`}
@@ -1253,7 +1253,7 @@ export default function AdminDashboard({
               ))}
             </div>
 
-            <div className="border-t border-slate-100 px-3 pt-3">
+            <div className="border-t border-[#F0EEE9] px-3 pt-3">
               <p className="mb-2 text-xs text-slate-400">
                 Ocorrências de hoje
               </p>
@@ -1347,7 +1347,7 @@ export default function AdminDashboard({
                   </div>
                 </div>
 
-                <div className="flex h-2 overflow-hidden rounded-full bg-slate-100">
+                <div className="flex h-2 overflow-hidden rounded-full bg-[#F0EEE9]">
                   {statusMix.map(([label, { n, dot }]) => (
                     <div
                       key={label}
@@ -1373,7 +1373,7 @@ export default function AdminDashboard({
                   ))}
                 </div>
 
-                <div className="mt-5 border-t border-slate-100 pt-4">
+                <div className="mt-5 border-t border-[#F0EEE9] pt-4">
                   <div className="mb-2 flex items-center justify-between">
                     <p className="text-xs text-slate-500">
                       Conclusão global de tarefas
@@ -1401,7 +1401,7 @@ export default function AdminDashboard({
             className="max-h-[480px]"
           >
             {delayedMilestones.length > 0 && (
-              <div className="mb-4 flex items-center gap-3 rounded-lg bg-slate-100 p-3">
+              <div className="mb-4 flex items-center gap-3 rounded-lg bg-[#F7F7F5] p-3">
                 <AlertTriangle className="h-5 w-5 shrink-0 text-black" />
                 <div>
                   <p className="text-sm text-black">
@@ -1471,7 +1471,7 @@ export default function AdminDashboard({
                   return (
                     <div
                       key={stage.stage_id}
-                      className="border-t border-slate-100 pt-4"
+                      className="border-t border-[#F0EEE9] pt-4"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
@@ -1541,7 +1541,7 @@ export default function AdminDashboard({
               ))}
             </div>
 
-            <div className="border-t border-slate-100 px-3 pt-4">
+            <div className="border-t border-[#F0EEE9] px-3 pt-4">
               <p className="mb-3 text-xs text-slate-400">
                 Recursos registados
               </p>
@@ -1557,10 +1557,10 @@ export default function AdminDashboard({
                   {resources.slice(0, 6).map((resource) => (
                     <li
                       key={resource.resource_id}
-                      className="flex items-center justify-between gap-3 rounded-lg px-2 py-2.5 hover:bg-slate-50"
+                      className="flex items-center justify-between gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-[#FCFBF9]"
                     >
                       <div className="flex min-w-0 items-center gap-3">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F0EEE9] text-slate-700">
                           {resource.condition_status === "maintenance" ||
                           resource.condition_status === "damaged" ? (
                             <Wrench className="h-4 w-4" />
@@ -1623,11 +1623,11 @@ export default function AdminDashboard({
                 description="Os fornecedores registados aparecerão aqui."
               />
             ) : (
-              <ul className="border-t border-slate-100 pt-2">
+              <ul className="border-t border-[#F0EEE9] pt-2">
                 {suppliers.slice(0, 6).map((supplier) => (
                   <li
                     key={supplier.supplier_id}
-                    className="flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 hover:bg-slate-50"
+                    className="flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-[#FCFBF9]"
                   >
                     <div className="min-w-0">
                       <p className="truncate text-sm text-black">
@@ -1686,7 +1686,7 @@ export default function AdminDashboard({
                     <li key={project.project_id}>
                       <Link
                         href={projectHref(project.project_id)}
-                        className={`grid grid-cols-[1fr_auto] items-center gap-x-5 gap-y-3 rounded-lg px-3 py-3 transition-colors hover:bg-slate-50 md:grid-cols-[minmax(0,2fr)_auto_minmax(0,1fr)_auto] ${focusRing}`}
+                        className={`grid grid-cols-[1fr_auto] items-center gap-x-5 gap-y-3 rounded-lg px-3 py-3 transition-colors hover:bg-[#FCFBF9] md:grid-cols-[minmax(0,2fr)_auto_minmax(0,1fr)_auto] ${focusRing}`}
                       >
                         <div className="min-w-0">
                           <p className="truncate text-sm text-black">
@@ -1744,7 +1744,7 @@ export default function AdminDashboard({
             {activeProjects.length > MAX_PROJECTS && (
               <Link
                 href="/management/projects"
-                className={`mt-2 flex items-center justify-center gap-2 rounded-lg py-3 text-xs text-black transition-colors hover:bg-slate-50 ${focusRing}`}
+                className={`mt-2 flex items-center justify-center gap-2 rounded-lg py-3 text-xs text-[#002950] transition-colors hover:bg-[#F7F7F5] ${focusRing}`}
               >
                 Ver todos os {activeProjects.length} projectos
                 <ArrowUpRight className="h-4 w-4" />
@@ -1752,7 +1752,7 @@ export default function AdminDashboard({
             )}
 
             {completedProjects.length > 0 && (
-              <div className="mx-3 mt-3 flex items-center justify-between rounded-lg bg-slate-50 px-4 py-3">
+              <div className="mx-3 mt-3 flex items-center justify-between rounded-lg bg-[#F7F7F5] px-4 py-3">
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="h-4 w-4 text-slate-600" />
                   <span className="text-xs text-slate-500">
@@ -1788,7 +1788,7 @@ export default function AdminDashboard({
                     <li key={task.task_id}>
                       <Link
                         href={taskHref(task)}
-                        className={`flex items-start justify-between gap-3 rounded-lg px-3 py-3 transition-colors hover:bg-slate-50 ${focusRing}`}
+                        className={`flex items-start justify-between gap-3 rounded-lg px-3 py-3 transition-colors hover:bg-[#FCFBF9] ${focusRing}`}
                       >
                         <div className="min-w-0">
                           <p className="truncate text-sm text-black">
@@ -1845,9 +1845,9 @@ export default function AdminDashboard({
               {upcomingEvents.map((event) => (
                 <li
                   key={event.event_id}
-                  className="flex items-start gap-3 rounded-xl px-3 py-3 transition-colors hover:bg-slate-50"
+                  className="flex items-start gap-3 rounded-xl px-3 py-3 transition-colors hover:bg-[#FCFBF9]"
                 >
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#F0EEE9] text-slate-700">
                     <CalendarDays className="h-4 w-4" />
                   </div>
 
@@ -2012,9 +2012,9 @@ export default function AdminDashboard({
                   <li key={document.document_id}>
                     <Link
                       href={`/management/documents/${document.document_id}`}
-                      className={`flex items-center gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-slate-50 ${focusRing}`}
+                      className={`flex items-center gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-[#FCFBF9] ${focusRing}`}
                     >
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F0EEE9] text-slate-700">
                         <FileText
                           className="h-4 w-4"
                           strokeWidth={1.5}
