@@ -297,7 +297,11 @@ export async function getProjectPhaseBoard(projectId: string) {
 
     if (error) throw error;
 
-    stages = data ?? [];
+    stages = (data ?? []).map((stage) => ({
+      ...stage,
+      planned_start_date: stage.planned_start,
+      planned_end_date: stage.planned_end,
+    }));
   }
 
   return {

@@ -1,14 +1,10 @@
+
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { cookies } from "next/headers";
 
-import type { DatabaseWithRpc } from "@/app/lib/supabase/database_with_rpc";
 import { createClient } from "@/app/lib/supabase/server";
-
-/* -------------------------------------------------------------------------- */
-/* Types                                                                      */
-/* -------------------------------------------------------------------------- */
 
 type ActionResult = {
   success: boolean;
@@ -18,15 +14,6 @@ type ActionResult = {
 const NOTIFICATIONS_PATH = "/management/notifications";
 const MESSAGES_PATH = "/management/messages";
 
-const SESSION_EXPIRED: ActionResult = {
-  success: false,
-  message: "Sessão expirada. Inicie sessão novamente.",
-};
-
-/* -------------------------------------------------------------------------- */
-/* Authentication                                                             */
-/* -------------------------------------------------------------------------- */
-
 async function getAuthenticated() {
   const supabase = await createClient();
 
@@ -35,32 +22,32 @@ async function getAuthenticated() {
     error,
   } = await supabase.auth.getUser();
 
-  return {
-    supabase,
-    user: error ? null : user,
-  };
-}
-
-/* -------------------------------------------------------------------------- */
-/* Notifications                                                              */
-/* -------------------------------------------------------------------------- */
-
-export async function markNotificationReadAction(
-  notificationId: string
-): Promise<ActionResult> {
-  const id = notificationId?.trim();
-
-  if (!id) {
+  if (error || !user) {
     return {
-      success: false,
-      message: "Notificação inválida.",
+      supabase,
+      user: null,
     };
   }
 
+  return {
+    supabase,
+    user,
+  };
+}
+
+/**
+ * Mark one notification as read.
+ */
+export async function markNotificationReadAction(
+  notificationId: string
+): Promise<ActionResult> {
   const { supabase, user } = await getAuthenticated();
 
   if (!user) {
-    return SESSION_EXPIRED;
+    return {
+      success: false,
+      message: "Sessão expirada. Inicie sessão novamente.",
+    };
   }
 
   const { error } = await supabase
@@ -69,7 +56,7 @@ export async function markNotificationReadAction(
       is_read: true,
       read_at: new Date().toISOString(),
     })
-    .eq("notification_id", id)
+    .eq("notification_id", notificationId)
     .eq("recipient_id", user.id)
     .eq("is_read", false);
 
@@ -78,7 +65,7 @@ export async function markNotificationReadAction(
 
     return {
       success: false,
-      message: "Não foi possível marcar a notificação como lida.",
+      message: "Não foi possível marcar como lida.",
     };
   }
 
@@ -90,11 +77,17 @@ export async function markNotificationReadAction(
   };
 }
 
+/**
+ * Mark all unread notifications as read.
+ */
 export async function markAllNotificationsReadAction(): Promise<ActionResult> {
   const { supabase, user } = await getAuthenticated();
 
   if (!user) {
-    return SESSION_EXPIRED;
+    return {
+      success: false,
+      message: "Sessão expirada. Inicie sessão novamente.",
+    };
   }
 
   const { error } = await supabase
@@ -111,7 +104,7 @@ export async function markAllNotificationsReadAction(): Promise<ActionResult> {
 
     return {
       success: false,
-      message: "Não foi possível marcar todas as notificações como lidas.",
+      message: "Não foi possível marcar tudo como lido.",
     };
   }
 
@@ -123,41 +116,25 @@ export async function markAllNotificationsReadAction(): Promise<ActionResult> {
   };
 }
 
-/* -------------------------------------------------------------------------- */
-/* Conversations                                                              */
-/* -------------------------------------------------------------------------- */
-
 /**
  * Mark incoming messages and conversation notifications as read.
- * The RPC must enforce that the authenticated user can access the conversation.
+ * The RPC must enforce that the authenticated user is a participant.
  */
 export async function markConversationReadAction(
   conversationId: string
 ): Promise<ActionResult> {
-  const id = conversationId?.trim();
-
-  if (!id) {
-    return {
-      success: false,
-      message: "Conversa inválida.",
-    };
-  }
-
   const { supabase, user } = await getAuthenticated();
 
   if (!user) {
-    return SESSION_EXPIRED;
+    return {
+      success: false,
+      message: "Sessão expirada. Inicie sessão novamente.",
+    };
   }
 
-  const typedSupabase =
-    supabase as unknown as SupabaseClient<DatabaseWithRpc>;
-
-  const { error } = await typedSupabase.rpc(
-    "mark_conversation_read",
-    {
-      p_conversation_id: id,
-    }
-  );
+  const { error } = await supabase.rpc("mark_conversation_read", {
+    p_conversation_id: conversationId,
+  });
 
   if (error) {
     console.error("markConversationReadAction:", error);

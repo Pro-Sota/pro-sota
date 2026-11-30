@@ -1,8 +1,8 @@
 "use server";
 
-import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/app/lib/supabase/server";
+import type { Database } from "@/app/lib/supabase/models";
 import type {
     ActionResult,
     CreateLeadInput,
@@ -18,6 +18,11 @@ import type {
     UpdateLeadNoteInput,
     UpdateLeadReminderInput,
 } from "@/app/management/leads/types";
+
+type Tables = Database["public"]["Tables"];
+type LeadUpdate = Tables["leads"]["Update"];
+type ReminderUpdate = Tables["lead_reminders"]["Update"];
+type EventUpdate = Tables["calendar_events"]["Update"];
 
 /* -------------------------------------------------------------------------- */
 /* Constants                                                                  */
@@ -285,7 +290,7 @@ export async function updateLeadAction(
             throw new Error("Lead inválido.");
         }
 
-        const updateData: Record<string, unknown> = {};
+        const updateData: LeadUpdate = {};
 
         if (input.name !== undefined) {
             const value = input.name.trim();
@@ -335,11 +340,7 @@ export async function updateLeadAction(
         }
 
         if (input.status !== undefined) {
-            if (!VALID_STATUSES.includes(input.status)) {
-                throw new Error("Estado do lead inválido.");
-            }
-
-            updateData.status = input.status;
+            throw new Error("Utilize updateLeadStatusAction para alterar o estado.");
         }
 
         if (Object.keys(updateData).length === 0) {
@@ -366,7 +367,7 @@ export async function updateLeadStatusAction(
     status: LeadStatus
 ): Promise<ActionResult<Lead>> {
     return execute(async () => {
-        const { supabase, userId } = await verifyLeadAccess();
+        const { supabase } = await verifyLeadAccess();
 
         if (!leadId?.trim()) {
             throw new Error("Lead inválido.");
@@ -410,22 +411,6 @@ export async function updateLeadStatusAction(
             .single();
 
         if (error) throw error;
-
-        const { error: historyError } = await supabase
-            .from("lead_stage_history")
-            .insert({
-                lead_id: leadId,
-                previous_status: previousStatus,
-                new_status: status,
-                changed_by: userId,
-            });
-
-        if (historyError) {
-            console.error(
-                "Lead status changed, but history could not be saved:",
-                historyError
-            );
-        }
 
         return data as Lead;
     }, true);
@@ -663,7 +648,7 @@ export async function updateLeadReminderAction(
             throw new Error("Lembrete inválido.");
         }
 
-        const updateData: Record<string, unknown> = {};
+        const updateData: ReminderUpdate = {};
 
         if (input.title !== undefined) {
             const title = input.title.trim();
@@ -715,7 +700,7 @@ export async function updateLeadReminderAction(
             throw new Error("Não foi possível localizar o lembrete.");
         }
 
-        const eventUpdate: Record<string, unknown> = {};
+        const eventUpdate: EventUpdate = {};
 
         if (updateData.title !== undefined) {
             eventUpdate.title = updateData.title;
@@ -735,7 +720,7 @@ export async function updateLeadReminderAction(
             const { error: eventError } = await supabase
                 .from("calendar_events")
                 .update(eventUpdate)
-                .eq("event_id", reminder.event_id);
+                .eq("event_id", reminder.event_id!);
 
             if (eventError) {
                 throw new Error(
@@ -804,7 +789,7 @@ export async function deleteLeadReminderAction(
         const { error: eventError } = await supabase
             .from("calendar_events")
             .delete()
-            .eq("event_id", reminder.event_id);
+            .eq("event_id", reminder.event_id!);
 
         if (eventError) {
             console.error(

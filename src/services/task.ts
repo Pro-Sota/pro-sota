@@ -396,7 +396,7 @@ export async function getTaskBoard(
       supabase,
       scope.projectId,
       currentUser.profileId,
-      currentUser.roleId,
+      currentUser.roleId!,
     );
 
     const { data: projectColumns, error: columnsError } =

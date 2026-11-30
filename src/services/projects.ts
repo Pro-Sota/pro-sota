@@ -1,664 +1,471 @@
-import { cookies } from "next/headers";
+
+import "server-only";
 
 import { createClient } from "@/app/lib/supabase/server";
-import type { Database } from "@/app/lib/supabase/models";
-
-
-/* -------------------------------------------------------------------------- */
-/* Supabase helper                                                            */
-/* -------------------------------------------------------------------------- */
 
 async function getSupabase() {
-    return createClient();
+  return createClient();
 }
 
 /* -------------------------------------------------------------------------- */
 /* Project phases                                                             */
 /* -------------------------------------------------------------------------- */
 
-/**
- * Get all phases for a project.
- */
 export async function getProjectPhases(projectId: string) {
-    const supabase = await getSupabase();
+  const supabase = await getSupabase();
 
-    const { data, error } = await supabase
-        .from("project_phases")
-        .select("*")
-        .eq("project_id", projectId)
-        .order("sort_order", { ascending: true });
+  const { data, error } = await supabase
+    .from("project_phases")
+    .select("*")
+    .eq("project_id", projectId)
+    .order("sort_order", { ascending: true });
 
-    if (error) {
-        console.error("getProjectPhases:", error);
-        throw new Error(error.message);
-    }
-
-    return data;
+  if (error) throw new Error(error.message);
+  return data;
 }
 
-/**
- * Get a single phase.
- */
 export async function getPhase(phaseId: string) {
-    const supabase = await getSupabase();
+  const supabase = await getSupabase();
 
-    const { data, error } = await supabase
-        .from("project_phases")
-        .select("*")
-        .eq("phase_id", phaseId)
-        .single();
+  const { data, error } = await supabase
+    .from("project_phases")
+    .select("*")
+    .eq("phase_id", phaseId)
+    .single();
 
-    if (error) {
-        console.error("getPhase:", error);
-        throw new Error(error.message);
-    }
-
-    return data;
+  if (error) throw new Error(error.message);
+  return data;
 }
 
-/**
- * Get phases with their deliverables.
- */
 export async function getProjectPhasesWithDeliverables(
-    projectId: string
+  projectId: string
 ) {
-    const supabase = await getSupabase();
+  const supabase = await getSupabase();
 
-    const { data, error } = await supabase
-        .from("project_phases")
-        .select(`
-            *,
-            deliverables (*)
-        `)
-        .eq("project_id", projectId)
-        .order("start_date", { ascending: true });
+  const { data, error } = await supabase
+    .from("project_phases")
+    .select(`
+      *,
+      deliverables (*)
+    `)
+    .eq("project_id", projectId)
+    .order("sort_order", { ascending: true });
 
-    if (error) {
-        console.error(
-            "getProjectPhasesWithDeliverables:",
-            error
-        );
-        throw new Error(error.message);
-    }
-
-    return data;
+  if (error) throw new Error(error.message);
+  return data;
 }
 
 /* -------------------------------------------------------------------------- */
 /* Deliverables                                                               */
 /* -------------------------------------------------------------------------- */
 
-/**
- * Get deliverables for a phase.
- */
 export async function getPhaseDeliverables(phaseId: string) {
-    const supabase = await getSupabase();
+  const supabase = await getSupabase();
 
-    const { data, error } = await supabase
-        .from("deliverables")
-        .select("*")
-        .eq("phase_id", phaseId)
-        .order("due_date", { ascending: true });
+  const { data, error } = await supabase
+    .from("deliverables")
+    .select("*")
+    .eq("phase_id", phaseId)
+    .order("due_date", { ascending: true });
 
-    if (error) {
-        console.error("getPhaseDeliverables:", error);
-        throw new Error(error.message);
-    }
-
-    return data;
+  if (error) throw new Error(error.message);
+  return data;
 }
 
-/**
- * Get a single deliverable.
- */
 export async function getDeliverable(deliverableId: string) {
-    const supabase = await getSupabase();
+  const supabase = await getSupabase();
 
-    const { data, error } = await supabase
-        .from("deliverables")
-        .select("*")
-        .eq("id", deliverableId)
-        .single();
+  const { data, error } = await supabase
+    .from("deliverables")
+    .select("*")
+    .eq("id", deliverableId)
+    .single();
 
-    if (error) {
-        console.error("getDeliverable:", error);
-        throw new Error(error.message);
-    }
-
-    return data;
+  if (error) throw new Error(error.message);
+  return data;
 }
 
 /**
- * Get deliverables with their Stages.
+ * Returns deliverables with their parent phase and its stages.
+ * Stages belong to the phase, not directly to the deliverable.
  */
 export async function getDeliverablesWithStages(
-    phaseId: string
+  phaseId: string
 ) {
-    const supabase = await getSupabase();
+  const supabase = await getSupabase();
 
-    const { data, error } = await supabase
-        .from("deliverables")
-        .select(`
-            *,
-            Stages (*)
-        `)
-        .eq("phase_id", phaseId)
-        .order("due_date", { ascending: true });
+  const { data, error } = await supabase
+    .from("deliverables")
+    .select(`
+      *,
+      project_phases (
+        phase_id,
+        phase_stages (*)
+      )
+    `)
+    .eq("phase_id", phaseId)
+    .order("due_date", { ascending: true });
 
-    if (error) {
-        console.error("getDeliverablesWithStages:", error);
-        throw new Error(error.message);
-    }
-
-    return data;
+  if (error) throw new Error(error.message);
+  return data;
 }
 
 /* -------------------------------------------------------------------------- */
-/* Stages                                                                      */
+/* Phase stages                                                               */
 /* -------------------------------------------------------------------------- */
 
+export async function getStage(stageId: string) {
+  const supabase = await getSupabase();
+
+  const { data, error } = await supabase
+    .from("phase_stages")
+    .select("*")
+    .eq("stage_id", stageId)
+    .single();
+
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function getPhaseStages(phaseId: string) {
+  const supabase = await getSupabase();
+
+  const { data, error } = await supabase
+    .from("phase_stages")
+    .select("*")
+    .eq("phase_id", phaseId)
+    .order("sort_order", { ascending: true });
+
+  if (error) throw new Error(error.message);
+  return data;
+}
+
 /**
- * Get Stages for a deliverable.
+ * Returns stages belonging to the deliverable's phase.
  */
 export async function getDeliverableStages(
-    deliverableId: string
+  deliverableId: string
 ) {
-    const supabase = await getSupabase();
+  const supabase = await getSupabase();
 
-    const { data, error } = await supabase
-        .from("Stages")
-        .select("*")
-        .eq("deliverable_id", deliverableId)
-        .order("position", { ascending: true });
+  const { data: deliverable, error: deliverableError } =
+    await supabase
+      .from("deliverables")
+      .select("phase_id")
+      .eq("id", deliverableId)
+      .single();
 
-    if (error) {
-        console.error("getDeliverableStages:", error);
-        throw new Error(error.message);
-    }
+  if (deliverableError) {
+    throw new Error(deliverableError.message);
+  }
 
-    return data;
+  if (!deliverable.phase_id) return [];
+
+  const { data, error } = await supabase
+    .from("phase_stages")
+    .select("*")
+    .eq("phase_id", deliverable.phase_id)
+    .order("sort_order", { ascending: true });
+
+  if (error) throw new Error(error.message);
+  return data;
 }
 
-/**
- * Get a single Stage.
- */
-export async function getStage(StageId: string) {
-    const supabase = await getSupabase();
-
-    const { data, error } = await supabase
-        .from("Stages")
-        .select("*")
-        .eq("id", StageId)
-        .single();
-
-    if (error) {
-        console.error("getStage:", error);
-        throw new Error(error.message);
-    }
-
-    return data;
-}
-
-/**
- * Get all Stages belonging to a phase.
- */
-export async function getPhaseStages(phaseId: string) {
-    const supabase = await getSupabase();
-
-    const { data, error } = await supabase
-        .from("Stages")
-        .select(`
-            *,
-            deliverables!inner (
-                id,
-                phase_id
-            )
-        `)
-        .eq("deliverables.phase_id", phaseId)
-        .order("position", { ascending: true });
-
-    if (error) {
-        console.error("getPhaseStages:", error);
-        throw new Error(error.message);
-    }
-
-    return data;
-}
-
-/**
- * Get all Stages belonging to a project.
- */
 export async function getProjectStages(projectId: string) {
-    const supabase = await getSupabase();
+  const supabase = await getSupabase();
 
-    const { data, error } = await supabase
-        .from("Stages")
-        .select(`
-            *,
-            deliverables!inner (
-                id,
-                phase_id,
-                project_phases!inner (
-                    phase_id,
-                    project_id
-                )
-            )
-        `)
-        .eq(
-            "deliverables.project_phases.project_id",
-            projectId
-        )
-        .order("position", { ascending: true });
+  const { data, error } = await supabase
+    .from("phase_stages")
+    .select(`
+      *,
+      project_phases!inner (
+        phase_id,
+        project_id
+      )
+    `)
+    .eq("project_phases.project_id", projectId)
+    .order("sort_order", { ascending: true });
 
-    if (error) {
-        console.error("getProjectStages:", error);
-        throw new Error(error.message);
-    }
-
-    return data;
+  if (error) throw new Error(error.message);
+  return data;
 }
 
-/**
- * Get incomplete Stages for a project.
- */
 export async function getIncompleteProjectStages(
-    projectId: string
+  projectId: string
 ) {
-    const supabase = await getSupabase();
+  const supabase = await getSupabase();
 
-    const { data, error } = await supabase
-        .from("Stages")
-        .select(`
-            *,
-            deliverables!inner (
-                id,
-                title,
-                phase_id,
-                project_phases!inner (
-                    phase_id,
-                    name,
-                    project_id
-                )
-            )
-        `)
-        .eq(
-            "deliverables.project_phases.project_id",
-            projectId
-        )
-        .neq("status", "completed")
-        .order("position", { ascending: true });
+  const { data, error } = await supabase
+    .from("phase_stages")
+    .select(`
+      *,
+      project_phases!inner (
+        phase_id,
+        name,
+        project_id
+      )
+    `)
+    .eq("project_phases.project_id", projectId)
+    .neq("status", "completed")
+    .order("sort_order", { ascending: true });
 
-    if (error) {
-        console.error(
-            "getIncompleteProjectStages:",
-            error
-        );
-        throw new Error(error.message);
-    }
-
-    return data;
+  if (error) throw new Error(error.message);
+  return data;
 }
 
 /* -------------------------------------------------------------------------- */
 /* Deliverable status                                                         */
 /* -------------------------------------------------------------------------- */
 
-/**
- * Get overdue deliverables.
- */
 export async function getOverdueDeliverables(
-    projectId: string
+  projectId: string
 ) {
-    const supabase = await getSupabase();
+  const supabase = await getSupabase();
 
-    const { data, error } = await supabase
-        .from("deliverables")
-        .select(`
-            *,
-            project_phases!inner (
-                phase_id,
-                name,
-                project_id
-            )
-        `)
-        .eq(
-            "project_phases.project_id",
-            projectId
-        )
-        .lt("due_date", new Date().toISOString())
-        .neq("status", "completed")
-        .order("due_date", { ascending: true });
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Luanda",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
 
-    if (error) {
-        console.error(
-            "getOverdueDeliverables:",
-            error
-        );
-        throw new Error(error.message);
-    }
+  const { data, error } = await supabase
+    .from("deliverables")
+    .select(`
+      *,
+      project_phases!inner (
+        phase_id,
+        name,
+        project_id
+      )
+    `)
+    .eq("project_phases.project_id", projectId)
+    .lt("due_date", today)
+    .neq("status", "completed")
+    .order("due_date", { ascending: true });
 
-    return data;
+  if (error) throw new Error(error.message);
+  return data;
 }
 
-/**
- * Get upcoming deliverables.
- */
 export async function getUpcomingDeliverables(
-    projectId: string,
-    limit = 10
+  projectId: string,
+  limit = 10
 ) {
-    const supabase = await getSupabase();
+  const supabase = await getSupabase();
 
-    const { data, error } = await supabase
-        .from("deliverables")
-        .select(`
-            *,
-            project_phases!inner (
-                phase_id,
-                name,
-                project_id
-            )
-        `)
-        .eq(
-            "project_phases.project_id",
-            projectId
-        )
-        .neq("status", "completed")
-        .order("due_date", { ascending: true })
-        .limit(limit);
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Luanda",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
 
-    if (error) {
-        console.error(
-            "getUpcomingDeliverables:",
-            error
-        );
-        throw new Error(error.message);
-    }
+  const { data, error } = await supabase
+    .from("deliverables")
+    .select(`
+      *,
+      project_phases!inner (
+        phase_id,
+        name,
+        project_id
+      )
+    `)
+    .eq("project_phases.project_id", projectId)
+    .gte("due_date", today)
+    .neq("status", "completed")
+    .order("due_date", { ascending: true })
+    .limit(Math.max(1, Math.trunc(limit)));
 
-    return data;
+  if (error) throw new Error(error.message);
+  return data;
 }
 
 /* -------------------------------------------------------------------------- */
 /* Milestones                                                                 */
 /* -------------------------------------------------------------------------- */
 
-/**
- * Get all project milestones.
- */
 export async function getProjectMilestones(
-    projectId: string
+  projectId: string
 ) {
-    const supabase = await getSupabase();
+  const supabase = await getSupabase();
 
-    const { data, error } = await supabase
-        .from("milestones")
-        .select("*")
-        .eq("project_id", projectId)
-        .order("date", { ascending: true });
+  const { data, error } = await supabase
+    .from("milestones")
+    .select("*")
+    .eq("project_id", projectId)
+    .order("date", { ascending: true });
 
-    if (error) {
-        console.error("getProjectMilestones:", error);
-        throw new Error(error.message);
-    }
-
-    return data;
+  if (error) throw new Error(error.message);
+  return data;
 }
 
-/**
- * Get milestones for a phase.
- */
-export async function getPhaseMilestones(
-    phaseId: string
-) {
-    const supabase = await getSupabase();
+export async function getPhaseMilestones(phaseId: string) {
+  const supabase = await getSupabase();
 
-    const { data, error } = await supabase
-        .from("milestones")
-        .select("*")
-        .eq("phase_id", phaseId)
-        .order("date", { ascending: true });
+  const { data, error } = await supabase
+    .from("milestones")
+    .select("*")
+    .eq("phase_id", phaseId)
+    .order("date", { ascending: true });
 
-    if (error) {
-        console.error("getPhaseMilestones:", error);
-        throw new Error(error.message);
-    }
-
-    return data;
+  if (error) throw new Error(error.message);
+  return data;
 }
 
 /* -------------------------------------------------------------------------- */
 /* Phase status                                                               */
 /* -------------------------------------------------------------------------- */
 
-/**
- * Get active phases.
- */
 export async function getActiveProjectPhases(
-    projectId: string
+  projectId: string
 ) {
-    const supabase = await getSupabase();
+  const supabase = await getSupabase();
 
-    const { data, error } = await supabase
-        .from("project_phases")
-        .select("*")
-        .eq("project_id", projectId)
-        .eq("status", "in_progress")
-        .order("start_date", { ascending: true });
+  const { data, error } = await supabase
+    .from("project_phases")
+    .select("*")
+    .eq("project_id", projectId)
+    .eq("status", "in_progress")
+    .order("sort_order", { ascending: true });
 
-    if (error) {
-        console.error(
-            "getActiveProjectPhases:",
-            error
-        );
-        throw new Error(error.message);
-    }
-
-    return data;
+  if (error) throw new Error(error.message);
+  return data;
 }
 
-/**
- * Get completed phases.
- */
 export async function getCompletedProjectPhases(
-    projectId: string
+  projectId: string
 ) {
-    const supabase = await getSupabase();
+  const supabase = await getSupabase();
 
-    const { data, error } = await supabase
-        .from("project_phases")
-        .select("*")
-        .eq("project_id", projectId)
-        .eq("status", "completed")
-        .order("end_date", { ascending: false });
+  const { data, error } = await supabase
+    .from("project_phases")
+    .select("*")
+    .eq("project_id", projectId)
+    .eq("status", "completed")
+    .order("sort_order", { ascending: true });
 
-    if (error) {
-        console.error(
-            "getCompletedProjectPhases:",
-            error
-        );
-        throw new Error(error.message);
-    }
-
-    return data;
+  if (error) throw new Error(error.message);
+  return data;
 }
 
 /* -------------------------------------------------------------------------- */
 /* Complete project hierarchy                                                 */
 /* -------------------------------------------------------------------------- */
 
-/**
- * Get the complete project phase hierarchy.
- *
- * Project
- *   └── Phases
- *       ├── Deliverables
- *       │   └── Stages
- *       └── Milestones
- */
 export async function getProjectPhaseTree(
-    projectId: string
+  projectId: string
 ) {
-    const supabase = await getSupabase();
+  const supabase = await getSupabase();
 
-    const { data, error } = await supabase
-        .from("project_phases")
-        .select(`
-            *,
-            deliverables (
-                *,
-                Stages (*)
-            ),
-            milestones (*)
-        `)
-        .eq("project_id", projectId)
-        .order("start_date", { ascending: true });
+  const { data, error } = await supabase
+    .from("project_phases")
+    .select(`
+      *,
+      phase_stages (*),
+      deliverables (*),
+      milestones (*)
+    `)
+    .eq("project_id", projectId)
+    .order("sort_order", { ascending: true })
+    .order("sort_order", {
+      referencedTable: "phase_stages",
+      ascending: true,
+    });
 
-    if (error) {
-        console.error(
-            "getProjectPhaseTree:",
-            error
-        );
-        throw new Error(error.message);
-    }
-
-    return data;
+  if (error) throw new Error(error.message);
+  return data;
 }
 
 /* -------------------------------------------------------------------------- */
 /* Progress                                                                   */
 /* -------------------------------------------------------------------------- */
 
-/**
- * Get basic project progress data.
- */
 export async function getProjectProgress(
-    projectId: string
+  projectId: string
 ) {
-    const supabase = await getSupabase();
+  const supabase = await getSupabase();
 
-    const { data, error } = await supabase
-        .from("project_phases")
-        .select(`
-            phase_id,
-            name,
-            status,
-            progress,
-            deliverables (
-                id,
-                status,
-                progress,
-                Stages (
-                    id,
-                    status
-                )
-            )
-        `)
-        .eq("project_id", projectId)
-        .order("start_date", { ascending: true });
+  const { data, error } = await supabase
+    .from("project_phases")
+    .select(`
+      phase_id,
+      name,
+      status,
+      progress,
+      phase_stages (
+        stage_id,
+        status,
+        progress,
+        weight
+      )
+    `)
+    .eq("project_id", projectId)
+    .order("sort_order", { ascending: true });
 
-    if (error) {
-        console.error("getProjectProgress:", error);
-        throw new Error(error.message);
-    }
-
-    return data;
+  if (error) throw new Error(error.message);
+  return data;
 }
 
-/**
- * Get a phase's progress data.
- */
-export async function getPhaseProgress(
-    phaseId: string
-) {
-    const supabase = await getSupabase();
+export async function getPhaseProgress(phaseId: string) {
+  const supabase = await getSupabase();
 
-    const { data, error } = await supabase
-        .from("project_phases")
-        .select(`
-            phase_id,
-            name,
-            status,
-            progress,
-            deliverables (
-                id,
-                status,
-                progress,
-                Stages (
-                    id,
-                    status
-                )
-            )
-        `)
-        .eq("phase_id", phaseId)
-        .single();
+  const { data, error } = await supabase
+    .from("project_phases")
+    .select(`
+      phase_id,
+      name,
+      status,
+      progress,
+      phase_stages (
+        stage_id,
+        status,
+        progress,
+        weight
+      )
+    `)
+    .eq("phase_id", phaseId)
+    .single();
 
-    if (error) {
-        console.error("getPhaseProgress:", error);
-        throw new Error(error.message);
-    }
-
-    return data;
+  if (error) throw new Error(error.message);
+  return data;
 }
 
-/**
- * Get phase statistics.
- */
-export async function getPhaseStats(
-    phaseId: string
-) {
-    const supabase = await getSupabase();
+export async function getPhaseStats(phaseId: string) {
+  const supabase = await getSupabase();
 
-    const { data, error } = await supabase
-        .from("deliverables")
-        .select(`
-            id,
-            status,
-            progress,
-            Stages (
-                id,
-                status
-            )
-        `)
-        .eq("phase_id", phaseId);
+  const { data, error } = await supabase
+    .from("phase_stages")
+    .select("stage_id, status, progress, weight")
+    .eq("phase_id", phaseId);
 
-    if (error) {
-        console.error("getPhaseStats:", error);
-        throw new Error(error.message);
-    }
-
-    return data;
+  if (error) throw new Error(error.message);
+  return data;
 }
 
 /* -------------------------------------------------------------------------- */
 /* Activity                                                                   */
 /* -------------------------------------------------------------------------- */
 
-/**
- * Get project activity/history.
- */
 export async function getProjectActivity(
-    projectId: string
+  projectId: string
 ) {
-    const supabase = await getSupabase();
+  const supabase = await getSupabase();
 
-    const { data, error } = await supabase
-        .from("activity")
-        .select("*")
-        .eq("project_id", projectId)
-        .order("created_at", { ascending: false });
+  const { data, error } = await supabase
+    .from("activity_logs")
+    .select("*")
+    .eq("project_id", projectId)
+    .order("created_at", { ascending: false });
 
-    if (error) {
-        console.error("getProjectActivity:", error);
-        throw new Error(error.message);
-    }
-
-    return data;
+  if (error) throw new Error(error.message);
+  return data;
 }
 
+/* -------------------------------------------------------------------------- */
+/* Project and clients                                                        */
+/* -------------------------------------------------------------------------- */
 
-/**
- * Get a single project by ID.
- */
 export async function getProjectById(projectId: string) {
   const supabase = await getSupabase();
 
@@ -668,22 +475,21 @@ export async function getProjectById(projectId: string) {
     .eq("project_id", projectId)
     .maybeSingle();
 
-  if (error) {
-    console.error("getProject:", error);
-    throw new Error("Não foi possível carregar o projecto.");
-  }
-
+  if (error) throw new Error(error.message);
   return data;
 }
 
-export async function getProjectClient(projectId:string): Promise<
-  { id: string; name: string }[]
-> {
-  const supabase = createClient();
+export async function getProjectClient(
+  projectId: string
+): Promise<{ id: string; name: string }[]> {
+  const supabase = await getSupabase();
 
   const project = await getProjectById(projectId);
 
-  const { data, error } = await (await supabase)
+  if (!project) return [];
+
+  // Preserves the existing client-list behaviour.
+  const { data, error } = await supabase
     .from("clients")
     .select(`
       client_id,
@@ -695,10 +501,7 @@ export async function getProjectClient(projectId:string): Promise<
     .is("deleted_at", null)
     .order("name", { ascending: true });
 
-  if (error) {
-    console.error("getProjectClients:", error);
-    throw new Error("Não foi possível carregar os clientes.");
-  }
+  if (error) throw new Error(error.message);
 
   return (data ?? []).map((client) => ({
     id: client.client_id,

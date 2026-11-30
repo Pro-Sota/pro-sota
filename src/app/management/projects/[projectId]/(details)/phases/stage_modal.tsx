@@ -7,9 +7,16 @@ import { X, Loader2, Save } from "lucide-react";
 import { savePhaseStage } from "@/actions/phase_stages";
 import type { Database } from "@/app/lib/supabase/models";
 
-type Stage = Database["public"]["Tables"]["phase_stages"]["Row"];
 
 type StageStatus = "not_started" | "in_progress" | "completed";
+
+type StageRow =
+  Database["public"]["Tables"]["phase_stages"]["Row"];
+
+type Stage = Omit<StageRow, "weight">;
+
+
+
 
 type Props = {
   projectId: string;

@@ -1108,7 +1108,7 @@ export async function getProjectTasks(
   }
 
   return attachTaskMembers(
-    (data ?? []) as TaskRow[],
+    (data ?? []) as unknown as TaskRow[],
   );
 }
 
@@ -1138,7 +1138,7 @@ export async function getGeneralTasks(): Promise<
   }
 
   return attachTaskMembers(
-    (data ?? []) as TaskRow[],
+    (data ?? []) as unknown as TaskRow[],
   );
 }
 
@@ -1167,7 +1167,7 @@ export async function getAllTasks(): Promise<
   }
 
   return attachTaskMembers(
-    (data ?? []) as TaskRow[],
+    (data ?? []) as unknown as TaskRow[],
   );
 }
 
@@ -1224,7 +1224,7 @@ export async function getTaskColumnTasks(
   }
 
   return attachTaskMembers(
-    (data ?? []) as TaskRow[],
+    (data ?? []) as unknown as TaskRow[],
   );
 }
 
@@ -1348,7 +1348,7 @@ export async function createTask(
     error,
   } = await supabase
     .from("tasks")
-    .insert(payload)
+    .insert(payload as never)
     .select(
       "task_id, project_id, column_id, assigned_to, title, description, priority, start_date, due_date, estimated_hours, actual_hours, position, created_at, updated_at, completed",
     )
@@ -1364,7 +1364,7 @@ export async function createTask(
   }
 
   const task =
-    data as TaskRow;
+    data as unknown as TaskRow;
 
   const memberIds = [
     ...(input.assignedMembers ??
@@ -1614,7 +1614,7 @@ export async function updateTask(
       error,
     } = await supabase
       .from("tasks")
-      .update(payload)
+      .update(payload as never)
       .eq(
         "task_id",
         taskId,
@@ -1636,7 +1636,9 @@ export async function updateTask(
     }
 
     if (
-      !data?.task_id
+      !data ||
+      !("task_id" in data) ||
+      !data.task_id
     ) {
       throw new Error(
         "Task was not updated.",
@@ -1693,7 +1695,7 @@ export async function getTask(
   }
 
   const row =
-    data as TaskRow;
+    data as unknown as TaskRow;
 
   const members =
     await getTaskAssignedMembers(
@@ -1752,7 +1754,7 @@ export async function moveTask(
     error,
   } = await supabase
     .from("tasks")
-    .update(payload)
+    .update(payload as never)
     .eq(
       "task_id",
       taskId,
@@ -1772,7 +1774,7 @@ export async function moveTask(
   }
 
   return getTask(
-    (data as TaskRow).task_id,
+    (data as unknown as TaskRow).task_id,
   );
 }
 

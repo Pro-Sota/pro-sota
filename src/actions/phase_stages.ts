@@ -204,7 +204,7 @@ export async function updatePhaseStage(
   if (phaseError) return fail(phaseError.message);
   if (!phase) return fail("Não foi possível localizar a fase.");
 
-  const updates: Record<string, unknown> = {};
+  const updates: PhaseStageUpdate = {};
 
   if (input.name !== undefined) updates.name = input.name.trim();
 

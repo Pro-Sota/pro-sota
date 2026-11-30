@@ -62,13 +62,7 @@ export async function SupplierProjects({
 
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-[#002950]">
-                  {item.project?.name || "Projecto"}
-                </p>
-
-                <p className="mt-0.5 text-xs text-slate-400">
-                  {item.category ||
-                    item.project?.project_code ||
-                    "Projecto"}
+                  {item.project?.title || "Projecto"}
                 </p>
               </div>
 

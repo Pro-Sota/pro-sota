@@ -423,7 +423,7 @@ export async function createPortfolioProject(
 
   const { data, error } = await supabase
     .from("portfolio_projects")
-    .insert(payload)
+    .insert(payload as never)
     .select("*")
     .single();
 
@@ -502,7 +502,7 @@ export async function updatePortfolioProject(
 
   const { data, error } = await supabase
     .from("portfolio_projects")
-    .update(payload)
+    .update(payload as never)
     .eq("portfolio_project_id", portfolioProjectId)
     .select("*")
     .maybeSingle();

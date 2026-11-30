@@ -41,7 +41,7 @@ export async function getFolderDocuments(folderId: string) {
         const { data, error } = await supabase
             .from("documents")
             .select("*")
-            .eq("parent_id", folderId);
+            .eq("folder_id", folderId);
 
         if (error) throw new Error(error.message);
 

@@ -68,7 +68,7 @@ export async function saveMemberPermissions(
     const { data: actorRole, error: actorRoleError } = await supabase
       .from("roles")
       .select("name")
-      .eq("role_id", actor.role_id)
+      .eq("role_id", actor.role_id!)
       .single();
 
     if (actorRoleError || actorRole?.name?.toLowerCase() !== "admin") {
@@ -116,7 +116,7 @@ export async function saveMemberPermissions(
     }
 
     const targetRole = roles.find(
-      (role) => role.name.toLowerCase() === draft.role,
+      (role) => role.name?.toLowerCase() === draft.role,
     );
 
     if (!targetRole) {
@@ -168,7 +168,7 @@ export async function saveMemberPermissions(
 
     // Primeiro grava as exceções fornecidas.
     if (overrideRows.length > 0) {
-      const { error: upsertError } = await supabase
+      const { error: upsertError } = await (supabase as any)
         .from("user_permission_overrides")
         .upsert(overrideRows, {
           onConflict: "profile_id,permission_id",
@@ -185,7 +185,7 @@ export async function saveMemberPermissions(
     // Remove exceções antigas que já não fazem parte do rascunho.
     const submittedIds = overrideRows.map((row) => row.permission_id);
 
-    let deleteQuery = supabase
+    let deleteQuery = (supabase as any)
       .from("user_permission_overrides")
       .delete()
       .eq("profile_id", draft.profileId);

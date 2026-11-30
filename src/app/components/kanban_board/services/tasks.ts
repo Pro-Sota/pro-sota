@@ -525,7 +525,7 @@ export async function getTask(taskId: string): Promise<Task> {
   if (error || !data) throw new Error("Tarefa não encontrada.");
 
   if (data.project_id === null) {
-    assertPersonalTaskOwner(data.created_by, userId);
+    assertPersonalTaskOwner(data.created_by!, userId);
   } else {
     await assertProjectMember(supabase, data.project_id);
   }
@@ -670,7 +670,7 @@ export async function updateTask(
   if (scope.type === "project") {
     await assertProjectBoardManager(supabase, scope.projectId);
   } else {
-    assertPersonalTaskOwner(existing.created_by, userId);
+    assertPersonalTaskOwner(existing.created_by!, userId);
   }
 
   assertTaskEditable(existing.project_id, existing.review_status);
@@ -843,7 +843,7 @@ export async function deleteTask(taskId: string): Promise<void> {
   if (task.project_id) {
     await assertProjectBoardManager(supabase, task.project_id);
   } else {
-    assertPersonalTaskOwner(task.created_by, userId);
+    assertPersonalTaskOwner(task.created_by!, userId);
   }
 
   assertTaskEditable(task.project_id, task.review_status);

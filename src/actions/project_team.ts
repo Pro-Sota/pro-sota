@@ -54,7 +54,7 @@ async function getProjectRole(
     }
 
     return {
-        role: data as ProjectRole,
+        role: data as unknown as ProjectRole,
     };
 }
 

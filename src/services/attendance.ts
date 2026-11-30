@@ -214,7 +214,7 @@ export async function getAttendanceByProfile(
         throw normalizeError(error);
     }
 
-    return (data ?? []) as AttendanceRecord[];
+    return (data ?? []) as unknown as AttendanceRecord[];
 }
 
 /**
@@ -296,7 +296,7 @@ export async function createAttendance(
         throw normalizeError(error);
     }
 
-    return data as AttendanceRecord;
+    return data as unknown as AttendanceRecord;
 }
 
 /**
@@ -320,7 +320,7 @@ export async function updateAttendance(
         throw normalizeError(error);
     }
 
-    return data as AttendanceRecord;
+    return data as unknown as AttendanceRecord;
 }
 
 /**
@@ -412,7 +412,7 @@ export async function registerCheckIn(
         throw normalizeError(error);
     }
 
-    return data as AttendanceRecord;
+    return data as unknown as AttendanceRecord;
 }
 
 /**
@@ -584,7 +584,7 @@ export async function upsertAttendance(
         throw normalizeError(error);
     }
 
-    return data as AttendanceRecord;
+    return data as unknown as AttendanceRecord;
 }
 
 /**

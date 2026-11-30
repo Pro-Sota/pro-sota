@@ -671,7 +671,9 @@ export async function updateCalendarEvent(
 ) {
     const supabase = await getSupabase();
 
-    const updateData: Record<string, unknown> = {};
+    const updateData: Partial<CreateCalendarEventInput> & {
+        updated_at?: string;
+    } = {};
 
     if (input.title !== undefined) {
         if (!input.title.trim()) {

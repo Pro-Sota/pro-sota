@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "update-types": "npx supabase gen types --lang=typescript --project-id xwmkjdemnoxixetzlhaz > src/app/lib/supabase/models.ts"
+    "update-types": "npx supabase gen types --lang=typescript --project-id yurcstvnwlbnfjijztfh > src/app/lib/supabase/models.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",
@@ -52,7 +52,7 @@
     "@types/react-dom": "^19.3.0",
     "eslint": "^9",
     "eslint-config-next": "^16.4.6",
-    "supabase": "^2.109.1",
+    "supabase": "^3.4.0",
     "tailwindcss": "^4",
     "typescript": "^5"
   },

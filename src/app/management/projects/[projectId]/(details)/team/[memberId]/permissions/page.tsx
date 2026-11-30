@@ -101,7 +101,7 @@ export default async function ProjectPermissionsPage({
       last_name,
       email
     `)
-    .eq("profile_id", member.profile_id)
+    .eq("profile_id", member.profile_id!)
     .single();
 
   if (profileError) {
@@ -178,7 +178,7 @@ export default async function ProjectPermissionsPage({
     .from("project_permissions")
     .select("permission_id")
     .eq("project_id", projectId)
-    .eq("profile_id", member.profile_id);
+    .eq("profile_id", member.profile_id!);
 
   if (permissionsError) {
     console.error(

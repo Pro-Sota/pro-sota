@@ -207,7 +207,7 @@ export async function getTaskBoard(
   /* ------------------------------------------------------------------------ */
 
   const tasks = (
-    (taskData ?? []) as TaskRow[]
+    (taskData ?? []) as unknown as TaskRow[]
   ).map(mapTask);
 
   const columns = (
@@ -485,6 +485,10 @@ export async function getProjects(
   >();
 
   for (const member of members) {
+    if (member.project_id === null) {
+      continue;
+    }
+
     const existing =
       membersByProject.get(member.project_id) ?? [];
 
@@ -495,11 +499,11 @@ export async function getProjects(
 
   for (const task of tasks) {
     const existing =
-      tasksByProject.get(task.project_id) ?? [];
+      tasksByProject.get(task.project_id ?? "") ?? [];
 
     existing.push(task);
 
-    tasksByProject.set(task.project_id, existing);
+    tasksByProject.set(task.project_id ?? "", existing);
   }
 
   for (const phase of phases) {

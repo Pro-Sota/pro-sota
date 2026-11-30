@@ -7,7 +7,6 @@ import {
 } from "@/app/lib/permissions/server";
 import type { Permission } from "@/app/lib/permissions/types";
 import { createClient } from "@/app/lib/supabase/server";
-import { cookies } from "next/headers";
 
 async function getSupabase(){
     return createClient();

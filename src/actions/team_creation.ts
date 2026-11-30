@@ -95,7 +95,7 @@ export async function createMemberAction(
             await admin
                 .from("roles")
                 .select("name")
-                .eq("role_id", currentProfile.role_id)
+                .eq("role_id", currentProfile.role_id!)
                 .single();
 
         if (

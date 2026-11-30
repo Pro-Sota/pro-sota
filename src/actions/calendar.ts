@@ -246,15 +246,33 @@ async function canManageCalendarEvent(
 function buildParticipantRows(
     eventId: string,
     lists: ParticipantLists,
-): Record<string, string>[] {
-    const rows: Record<string, string>[] = [];
+): (
+    | { event_id: string; profile_id: string }
+    | { event_id: string; client_id: string }
+    | { event_id: string; supplier_id: string }
+)[] {
+    const rows: (
+        | { event_id: string; profile_id: string }
+        | { event_id: string; client_id: string }
+        | { event_id: string; supplier_id: string }
+    )[] = [];
 
     (Object.keys(PARTICIPANT_COLUMNS) as ParticipantCategory[]).forEach(
         (category) => {
             const column = PARTICIPANT_COLUMNS[category];
 
             normalizeIds(lists[category]).forEach((id) => {
-                rows.push({ event_id: eventId, [column]: id });
+                switch (column) {
+                    case "profile_id":
+                        rows.push({ event_id: eventId, profile_id: id });
+                        break;
+                    case "client_id":
+                        rows.push({ event_id: eventId, client_id: id });
+                        break;
+                    case "supplier_id":
+                        rows.push({ event_id: eventId, supplier_id: id });
+                        break;
+                }
             });
         },
     );
@@ -305,14 +323,20 @@ async function syncParticipantColumn(
     );
 
     if (toInsert.length > 0) {
+        const participantRows = toInsert.map((id) => {
+            switch (column) {
+                case "profile_id":
+                    return { event_id: eventId, profile_id: id };
+                case "client_id":
+                    return { event_id: eventId, client_id: id };
+                case "supplier_id":
+                    return { event_id: eventId, supplier_id: id };
+            }
+        });
+
         const { error: insertError } = await supabase
             .from("calendar_event_participants")
-            .insert(
-                toInsert.map((id) => ({
-                    event_id: eventId,
-                    [column]: id,
-                })),
-            );
+            .insert(participantRows);
 
         if (insertError) {
             console.error(

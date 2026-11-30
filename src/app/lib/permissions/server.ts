@@ -2,7 +2,6 @@
 import "server-only";
 
 import { redirect } from "next/navigation";
-import { cookies } from "next/headers";
 
 import { createClient } from "@/app/lib/supabase/server";
 
@@ -212,7 +211,7 @@ async function getUserPermissionOverrides(
     }
 
     return (data ?? []).flatMap((row) => {
-        const relation = row.permissions as unknown as
+        const relation = row.permissions as
             | { key: string }
             | { key: string }[]
             | null;
@@ -287,6 +286,12 @@ export async function getCurrentUserPermissions(): Promise<{
 
     /* ROLE */
 
+    if (profile.role_id === null) {
+        throw new Error(
+            "O utilizador não tem uma função atribuída.",
+        );
+    }
+
     const {
         data: roleRecord,
         error: roleError,
@@ -314,28 +319,25 @@ export async function getCurrentUserPermissions(): Promise<{
     let permissions: PermissionSet;
 
     if (role === "Admin") {
-        // Admin and Superadmin receive all application permissions.
         permissions = await getAllPermissions();
     } else {
         const [
             rolePermissions,
-            departmentPermissions,
             overrides,
         ] = await Promise.all([
             getPermissionsForRole(profile.role_id),
-            Promise.resolve(
-                getPermissionsForDepartment(profile.department),
-            ),
             getUserPermissionOverrides(profile.profile_id),
         ]);
 
-        // Combine role and department permissions.
+        const departmentPermissions =
+            getPermissionsForDepartment(profile.department);
+
         const effectivePermissions = new Set<Permission>([
             ...rolePermissions,
             ...departmentPermissions,
         ]);
 
-        // Apply explicit grants.
+        // Explicit grants.
         for (const override of overrides) {
             if (override.effect === "allow") {
                 effectivePermissions.add(
@@ -344,8 +346,7 @@ export async function getCurrentUserPermissions(): Promise<{
             }
         }
 
-        // Apply explicit restrictions last.
-        // A deny always takes precedence.
+        // Explicit restrictions always take precedence.
         for (const override of overrides) {
             if (override.effect === "deny") {
                 effectivePermissions.delete(

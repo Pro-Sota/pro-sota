@@ -738,7 +738,7 @@ export async function updateResource(
     error,
   } = await supabase
     .from("resources")
-    .update(payload)
+    .update(payload as never)
     .eq(
       "resource_id",
       resourceId,
@@ -1078,7 +1078,10 @@ export async function getResourceLocations(): Promise<ResourceLocation[]> {
     throw new Error("Não foi possível carregar as localizações.");
   }
 
-  return data ?? [];
+  return (data ?? []).map((location) => ({
+    ...location,
+    location_type: location.location_type as ResourceLocationType,
+  }));
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1255,7 +1258,7 @@ async function enrichMovements(
           movement.profile_id,
           movement.created_by,
         ])
-        .filter(Boolean),
+        .filter((id): id is string => typeof id === "string"),
     ),
   ];
 
@@ -1266,7 +1269,7 @@ async function enrichMovements(
           (movement) =>
             movement.project_id,
         )
-        .filter(Boolean),
+        .filter((id): id is string => typeof id === "string"),
     ),
   ];
 
@@ -1277,7 +1280,7 @@ async function enrichMovements(
           movement.origin_location_id,
           movement.destination_location_id,
         ])
-        .filter(Boolean),
+        .filter((id): id is string => typeof id === "string"),
     ),
   ];
 

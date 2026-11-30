@@ -1,10 +1,24 @@
+
 "use client";
 
 import { useRouter } from "next/navigation";
 import { Check } from "lucide-react";
-import { Database } from "@/app/lib/supabase/models";
 
-type Phase = Database["public"]["Tables"]["project_phases"]["Row"];
+import type { Database } from "@/app/lib/supabase/models";
+
+type PhaseRow =
+  Database["public"]["Tables"]["project_phases"]["Row"];
+
+type Phase = Pick<
+  PhaseRow,
+  | "phase_id"
+  | "project_id"
+  | "name"
+  | "status"
+  | "sort_order"
+  | "planned_end"
+  | "progress"
+>;
 
 type Props = {
   phases: Phase[];
@@ -12,17 +26,17 @@ type Props = {
   onSelectPhaseAction?: (phaseId: string) => void;
 };
 
-const STATUS_STYLES = {
+const STATUS_STYLES: Record<string, { circle: string }> = {
   completed: {
-    circle: "bg-green-600 border-green-600 text-white",
+    circle: "border-green-600 bg-green-600 text-white",
   },
   in_progress: {
-    circle: "bg-white border-[#BD9655] text-[#BD9655]",
+    circle: "border-[#BD9655] bg-white text-[#8B6A2F]",
   },
   not_started: {
-    circle: "bg-white border-slate-200 text-slate-400",
+    circle: "border-slate-300 bg-white text-slate-500",
   },
-} as const;
+};
 
 export function PhaseTimeline({
   phases,
@@ -35,6 +49,10 @@ export function PhaseTimeline({
     (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)
   );
 
+  if (sortedPhases.length === 0) {
+    return null;
+  }
+
   const completedCount = sortedPhases.filter(
     (phase) => phase.status === "completed"
   ).length;
@@ -43,19 +61,16 @@ export function PhaseTimeline({
     (phase) => phase.status === "in_progress"
   );
 
-  const currentIndex = currentPhase
-    ? sortedPhases.findIndex(
-        (phase) => phase.phase_id === currentPhase.phase_id
-      )
-    : -1;
-
-  const currentProgress = currentPhase?.progress ?? 0;
+  const currentProgress = Math.min(
+    100,
+    Math.max(0, currentPhase?.progress ?? 0)
+  );
 
   const fillPercent =
-    sortedPhases.length <= 1
-      ? completedCount > 0 || currentProgress > 0
+    sortedPhases.length === 1
+      ? completedCount === 1
         ? 100
-        : 0
+        : currentProgress
       : Math.min(
           100,
           ((completedCount + currentProgress / 100) /
@@ -63,36 +78,40 @@ export function PhaseTimeline({
             100
         );
 
-  if (!sortedPhases.length) {
-    return null;
-  }
-
   return (
     <div className="relative">
-      {/* Desktop track */}
-      <div className="hidden md:block absolute top-5 left-5 right-5 h-1 bg-slate-100 rounded-full" />
+      {sortedPhases.length > 1 && (
+        <>
+          <div
+            aria-hidden="true"
+            className="absolute left-5 right-5 top-5 hidden h-1 rounded-full bg-slate-100 md:block"
+          />
 
-      <div
-        className="hidden md:block absolute top-5 left-5 h-1 bg-[#BD9655] rounded-full transition-all duration-500"
-        style={{
-          width: `calc(${Math.min(fillPercent, 100)}% - ${
-            (Math.min(fillPercent, 100) / 100) * 40
-          }px)`,
-        }}
-      />
+          <div
+            aria-hidden="true"
+            className="absolute left-5 top-5 hidden h-1 rounded-full bg-[#BD9655] transition-all duration-500 md:block"
+            style={{
+              width: `calc(${fillPercent}% - ${
+                (fillPercent / 100) * 40
+              }px)`,
+            }}
+          />
+        </>
+      )}
 
-      <div className="relative flex flex-col md:flex-row items-stretch md:items-start justify-between gap-4 md:gap-0">
+      <div className="relative flex flex-col items-stretch gap-4 md:flex-row md:items-start md:gap-0">
         {sortedPhases.map((phase, index) => {
           const isSelected = phase.phase_id === selectedPhaseId;
 
           const styles =
-            STATUS_STYLES[phase.status as keyof typeof STATUS_STYLES] ??
+            STATUS_STYLES[phase.status ?? "not_started"] ??
             STATUS_STYLES.not_started;
 
           return (
             <button
               key={phase.phase_id}
               type="button"
+              aria-pressed={isSelected}
               onClick={() => {
                 onSelectPhaseAction?.(phase.phase_id);
               }}
@@ -103,11 +122,11 @@ export function PhaseTimeline({
               }}
               title={`${phase.name} — duplo clique para abrir`}
               className={`
-                cursor-pointer
-                flex md:flex-1 flex-row md:flex-col items-center
-                md:text-center gap-3 md:gap-0 px-2 py-3 md:py-0
-                text-left md:text-center rounded-lg
-                transition-colors
+                flex flex-1 flex-row items-center gap-3 rounded-lg
+                px-2 py-3 text-left transition-colors
+                focus-visible:outline-none focus-visible:ring-2
+                focus-visible:ring-[#002950] focus-visible:ring-offset-2
+                md:flex-col md:gap-0 md:py-0 md:text-center
                 ${
                   isSelected
                     ? "bg-amber-50 md:bg-transparent"
@@ -117,9 +136,8 @@ export function PhaseTimeline({
             >
               <div
                 className={`
-                  relative shrink-0 mx-0 md:mx-auto
-                  w-10 h-10 rounded-full flex items-center
-                  justify-center text-sm font-bold z-10 border-2
+                  relative z-10 flex h-10 w-10 shrink-0 items-center
+                  justify-center rounded-full border-2 text-sm font-bold
                   ${styles.circle}
                   ${
                     isSelected
@@ -135,16 +153,16 @@ export function PhaseTimeline({
                 )}
               </div>
 
-              <div className="md:mt-3 min-w-0">
-                <h3 className="text-sm font-semibold text-slate-900 line-clamp-2">
+              <div className="min-w-0 md:mt-3">
+                <h3 className="line-clamp-2 text-sm font-semibold text-slate-900">
                   {phase.name}
                 </h3>
 
-                <p className="text-xs text-slate-400 font-mono mt-1">
+                <p className="mt-1 font-mono text-xs text-slate-500">
                   {phase.planned_end ?? "Datas a definir"}
                 </p>
 
-                <p className="text-xs text-slate-500 mt-1">
+                <p className="mt-1 text-xs text-slate-600">
                   {phase.progress ?? 0}%
                 </p>
               </div>

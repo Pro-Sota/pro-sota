@@ -2,8 +2,78 @@
 import { notFound } from "next/navigation";
 
 import EditProjectForm from "./edit_page";
+
 import { updateProjectDetails } from "@/services/project_dashboard";
-import { getProjectById, getProjectClient } from "@/services/projects";
+import {
+    getProjectById,
+    getProjectClient,
+} from "@/services/projects";
+
+import type { ProjectPayload } from "@/app/management/projects/types";
+
+const PROJECT_TYPES = [
+    "Residencial",
+    "Comercial",
+    "Industrial",
+    "Institucional",
+    "Uso misto",
+    "Reabilitação",
+    "Design de interiores",
+    "Paisagismo",
+    "Outro",
+] as const;
+
+const PROJECT_STATUSES = [
+    "Em observação",
+    "Em curso",
+    "Concluído",
+    "Em pausa",
+] as const;
+
+const PROJECT_URGENCIES = [
+    "Low",
+    "Medium",
+    "High",
+    "Critical",
+] as const;
+
+function normalizeValue<T extends string>(
+    value: string | null | undefined,
+    validValues: readonly T[],
+): T | null {
+    if (
+        value &&
+        (validValues as readonly string[]).includes(value)
+    ) {
+        return value as T;
+    }
+
+    return null;
+}
+
+function normalizeProjectType(
+    value: string | null | undefined,
+): ProjectPayload["type"] {
+    return normalizeValue(value, PROJECT_TYPES);
+}
+
+function normalizeProjectStatus(
+    value: string | null | undefined,
+): ProjectPayload["status"] {
+    return (
+        normalizeValue(value, PROJECT_STATUSES) ??
+        "Em observação"
+    );
+}
+
+function normalizeProjectUrgency(
+    value: string | null | undefined,
+): ProjectPayload["urgency"] {
+    return (
+        normalizeValue(value, PROJECT_URGENCIES) ??
+        "Medium"
+    );
+}
 
 export default async function EditPage({
     params,
@@ -12,22 +82,22 @@ export default async function EditPage({
 }) {
     const { projectId } = await params;
 
-    const [project, clients] = await Promise.all([
-        getProjectById(projectId),
-        getProjectClient(projectId),
-    ]);
+    const project = await getProjectById(projectId);
 
     if (!project) {
         notFound();
     }
 
-    const initialValues = {
+    const clients = await getProjectClient(projectId);
+
+    const initialValues: Partial<ProjectPayload> = {
         project_code: project.project_code ?? "",
         title: project.title ?? "",
         description: project.description ?? "",
-        type: project.type ?? "",
-        status: project.status ?? "Em observação",
-        urgency: project.urgency ?? "Medium",
+
+        type: normalizeProjectType(project.type),
+        status: normalizeProjectStatus(project.status),
+        urgency: normalizeProjectUrgency(project.urgency),
 
         client_id: project.client_id ?? "",
 
@@ -37,11 +107,12 @@ export default async function EditPage({
         city: project.city ?? "",
         address_line_1: project.address_line_1 ?? "",
         address_line_2: project.address_line_2 ?? "",
-        latitude: project.latitude ?? "",
-        longitude: project.longitude ?? "",
 
-        budget: project.budget ?? "",
-        estimated_cost: project.estimated_cost ?? "",
+        latitude: project.latitude ?? null,
+        longitude: project.longitude ?? null,
+
+        budget: project.budget ?? null,
+        estimated_cost: project.estimated_cost ?? null,
 
         start_date: project.start_date ?? "",
         end_date: project.end_date ?? "",
@@ -52,13 +123,13 @@ export default async function EditPage({
         external_reference: project.external_reference ?? "",
         completion_percentage: project.completion_percentage ?? 0,
 
-        image: project.image ?? "",
+        image: project.image ?? null,
     };
 
     return (
         <EditProjectForm
             projectId={projectId}
-            projectCode={project.project_code}
+            projectCode={project.project_code ?? ""}
             initialValues={initialValues}
             clients={clients}
             onSave={updateProjectDetails.bind(null, projectId)}

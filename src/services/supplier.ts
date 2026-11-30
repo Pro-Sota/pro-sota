@@ -318,7 +318,7 @@ export async function getSupplierProjects(
     await supabase
       .from("projects")
       .select(
-        "project_id, project_code, name, status"
+        "project_id, project_code, title, status"
       )
       .in("project_id", projectIds);
 
@@ -359,7 +359,6 @@ export async function addSupplierProject(
     .insert({
       supplier_id: supplierId,
       project_id: projectId,
-      category: category ?? null,
     })
     .select("*")
     .single();
@@ -451,7 +450,7 @@ export async function createSupplierActivity(
       activity_type: activityType,
       description,
       actor_id: actorId ?? null,
-      metadata: metadata ?? {},
+      metadata: (metadata ?? {}) as Database["public"]["Tables"]["supplier_activity"]["Insert"]["metadata"],
     })
     .select("*")
     .single();

@@ -14,7 +14,7 @@ type Supabase = Awaited<ReturnType<typeof getSupabase>>;
 type TaskAccessRow = {
   task_id: string;
   project_id: string | null;
-  created_by: string;
+  created_by: string | null;
 };
 
 type MemberProfileRow = {

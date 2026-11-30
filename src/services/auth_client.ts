@@ -107,7 +107,10 @@ export async function createProfileForUser(
 }
 
 export async function createProfile(
-  profile: Record<string, unknown>
+  profile: Record<string, unknown> & {
+    first_name: string;
+    last_name: string;
+  }
 ) {
   try {
     const supabase = createClient();
@@ -128,9 +131,11 @@ export async function createProfile(
     const { data, error } = await supabase
       .from("profiles")
       .insert({
+        ...profile,
         profile_id: user.id,
         email: user.email ?? null,
-        ...profile,
+        first_name: profile.first_name,
+        last_name: profile.last_name,
       })
       .select()
       .single();
@@ -215,7 +220,7 @@ export async function updateProfile(
 
     const { data, error } = await supabase
       .from("profiles")
-      .update(profile)
+      .update(profile as never)
       .eq("profile_id", user.id)
       .select()
       .single();

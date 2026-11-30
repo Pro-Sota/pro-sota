@@ -7,7 +7,7 @@ import { createClient } from "@/app/lib/supabase/server";
 import { cookies } from "next/headers";
 
 export async function isProjectMember(
-  projectId: number,
+  projectId: string,
   profileId: string,
 ): Promise<boolean> {
   

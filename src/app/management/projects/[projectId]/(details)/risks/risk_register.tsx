@@ -3,7 +3,6 @@
 import { useMemo, useState, useTransition } from "react";
 import { AlertTriangle, CheckCircle2, ClipboardList, Plus, Search, ShieldAlert, X } from "lucide-react";
 import type { ProjectRisk, RiskCategory, RiskStrategy } from "@/services/project_risks";
-import { createProjectRisk } from "@/actions/project _risks";
 
 type PhaseOption = { phase_id: string; name: string };
 type MemberOption = { profile_id: string; name: string };
@@ -59,7 +58,7 @@ export function RiskRegister({ projectId, initialRisks, phases, members }: Props
   function submitRisk(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(""); setNotice("");
-    startTransition(async () => {
+   /*  startTransition(async () => {
       const result = await createProjectRisk(projectId, {
         title: form.title, description: form.description, category: form.category,
         probability: form.probability, impact: form.impact,
@@ -74,7 +73,7 @@ export function RiskRegister({ projectId, initialRisks, phases, members }: Props
       setFormOpen(false);
       // Server action revalidates the route. Refresh is intentionally avoided here;
       // router.refresh can be added if desired when connecting your app conventions.
-    });
+    }); */
   }
 
   return (

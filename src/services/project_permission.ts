@@ -5,7 +5,7 @@ import type { Permission } from "@/app/lib/permissions/types";
 import { cookies } from "next/headers";
 
 export async function getProjectMemberPermissions(
-  projectId: number,
+  projectId: string,
   profileId: string,
 ): Promise<Permission[]> {
   const supabase = createClient();

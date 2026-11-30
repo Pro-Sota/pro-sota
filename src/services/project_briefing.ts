@@ -239,7 +239,7 @@ async function requireAdmin() {
     const { data: profile, error } = await supabase
         .from("profiles")
         .select("role_id")
-        .eq("id", user.id)
+        .eq("profile_id", user.id)
         .single();
 
     if (error || profile?.role_id !== 1) {
@@ -998,7 +998,7 @@ export async function updateProjectBrief(
 
     const { data, error } = await supabase
         .from("project_briefs")
-        .update(payload)
+        .update(payload as never)
         .eq("id", id)
         .select("*")
         .single();
@@ -1048,7 +1048,7 @@ export async function updateProjectBriefStatus(
 
     const { data, error } = await supabase
         .from("project_briefs")
-        .update(payload)
+        .update(payload as never)
         .eq("id", id)
         .select("*")
         .single();

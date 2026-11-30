@@ -45,18 +45,6 @@ export function assessSeverity(probability: number, impact: number): RiskSeverit
   return "low";
 }
 
-export async function getProjectRisks(projectId: string): Promise<ProjectRisk[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("project_risks")
-    .select("risk_id, project_id, phase_id, risk_code, title, description, category, response_strategy, probability, impact, risk_score, severity, estimated_exposure, budget_impact, mitigation_plan, contingency_plan, owner_id, status, approval_status, review_date, created_at, updated_at")
-    .eq("project_id", projectId)
-    .order("risk_score", { ascending: false })
-    .order("created_at", { ascending: false });
-
-  if (error) throw new Error(`Não foi possível carregar os riscos: ${error.message}`);
-  return (data ?? []) as ProjectRisk[];
-}
 
 export async function getRiskFormOptions(projectId: string) {
   const supabase = await createClient();

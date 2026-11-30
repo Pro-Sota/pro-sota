@@ -68,7 +68,10 @@ export async function getTeamMemberProjects(
                 (membership) =>
                     membership.project_id
             )
-            .filter(Boolean) ?? [];
+            .filter(
+                (projectId): projectId is string =>
+                    projectId !== null
+            ) ?? [];
 
     if (projectIds.length === 0) {
         return {

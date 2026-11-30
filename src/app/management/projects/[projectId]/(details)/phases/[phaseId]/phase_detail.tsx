@@ -19,18 +19,22 @@ import { Database } from "@/app/lib/supabase/models";
 type Phase = Database["public"]["Tables"]["project_phases"]["Row"];
 type PhaseStage = Database["public"]["Tables"]["phase_stages"]["Row"];
 
-type PhaseTask = {
-  task_id: string;
-  phase_id: string;
-  stage_id: string | null;
-  title: string;
-  description: string | null;
-  start_date: string | null;
-  due_date: string | null;
-  review_status: string | null;
-  completed: boolean;
-  position: number | null;
-};
+
+type TaskRow = Database["public"]["Tables"]["tasks"]["Row"];
+
+type PhaseTask = Pick<
+  TaskRow,
+  | "task_id"
+  | "phase_id"
+  | "stage_id"
+  | "title"
+  | "description"
+  | "start_date"
+  | "due_date"
+  | "review_status"
+  | "completed"
+  | "position"
+>;
 
 export type PhaseMilestone = {
   id: string;
@@ -296,6 +300,8 @@ function getApprovedProgress(tasks: PhaseTask[]): number {
 /* -------------------------------------------------------------------------- */
 /* Component                                                                  */
 /* -------------------------------------------------------------------------- */
+
+
 
 export default function PhaseDetailPage({
   phase,

@@ -228,7 +228,7 @@ export async function getAccessibleFolders() {
 /**
  * Returns projects visible to the current user.
  *
- * The projects table must have a project_name column, as used by
+ * Map the projects table's title column to the project_name expected by
  * the existing UploadDocument component.
  */
 export async function getAccessibleProjects(): Promise<
@@ -247,8 +247,8 @@ export async function getAccessibleProjects(): Promise<
 
   const { data, error } = await supabase
     .from("projects")
-    .select("project_id, project_name")
-    .order("project_name", { ascending: true });
+    .select("project_id, title")
+    .order("title", { ascending: true });
 
   if (error) {
     console.error("getAccessibleProjects error:", {
@@ -259,7 +259,10 @@ export async function getAccessibleProjects(): Promise<
     throw new Error("Não foi possível carregar os projectos disponíveis.");
   }
 
-  return data ?? [];
+  return (data ?? []).map(({ project_id, title }) => ({
+    project_id,
+    project_name: title,
+  }));
 }
 
 /* -------------------------------------------------------------------------- */
