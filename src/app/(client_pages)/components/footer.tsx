@@ -199,7 +199,7 @@ export default function Footer() {
             )}
 
             <Link
-              href="/management"
+              href="/login"
               className="inline-flex items-center gap-2 text-xs text-[#F7F7F5]/60 transition-colors hover:text-[#D7B477]"
             >
               <LockKeyhole size={13} aria-hidden="true" />
