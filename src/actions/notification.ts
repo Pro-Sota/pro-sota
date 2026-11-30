@@ -1,9 +1,6 @@
-
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
-
+import { DatabaseWithRpc } from "@/app/lib/supabase/database_with_rpc";
 import { createClient } from "@/app/lib/supabase/server";
 
 type ActionResult = {
@@ -120,9 +117,21 @@ export async function markAllNotificationsReadAction(): Promise<ActionResult> {
  * Mark incoming messages and conversation notifications as read.
  * The RPC must enforce that the authenticated user is a participant.
  */
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { revalidatePath } from "next/cache";
+
 export async function markConversationReadAction(
   conversationId: string
 ): Promise<ActionResult> {
+  const id = conversationId?.trim();
+
+  if (!id) {
+    return {
+      success: false,
+      message: "Conversa inválida.",
+    };
+  }
+
   const { supabase, user } = await getAuthenticated();
 
   if (!user) {
@@ -132,9 +141,15 @@ export async function markConversationReadAction(
     };
   }
 
-  const { error } = await supabase.rpc("mark_conversation_read", {
-    p_conversation_id: conversationId,
-  });
+  const typedSupabase =
+    supabase as unknown as SupabaseClient<DatabaseWithRpc>;
+
+  const { error } = await typedSupabase.rpc(
+    "mark_conversation_read",
+    {
+      p_conversation_id: id,
+    }
+  );
 
   if (error) {
     console.error("markConversationReadAction:", error);
