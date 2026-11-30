@@ -37,7 +37,7 @@ export default async function ProjectBriefingPage({
                 <BriefingSummary
                     briefing={briefing}
                     attachments={
-                        (attachments ?? []) as unknown as Parameters<
+                        (attachments ?? []) as Parameters<
                             typeof BriefingSummary
                         >[0]["attachments"]
                     }

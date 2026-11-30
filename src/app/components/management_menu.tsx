@@ -144,7 +144,7 @@ const menuItems: SidebarItem[] = [
   },
   {
     name: "Tarefas",
-    href: "/management/tasks",
+    href: "/management/my-tasks",
     icon: ListTodo,
     permission: "tasks.view",
   },

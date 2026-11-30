@@ -1,7 +1,6 @@
 import "server-only";
 
 import { notFound } from "next/navigation";
-import { cookies } from "next/headers";
 
 import { createClient } from "@/app/lib/supabase/server";
 import { requirePermission } from "@/app/lib/permissions/server";
@@ -10,6 +9,11 @@ import { sniffFileType } from "@/app/project-briefing/brief_server";
 /* -------------------------------------------------------------------------- */
 /* Types                                                                      */
 /* -------------------------------------------------------------------------- */
+
+import type { Database } from "@/app/lib/supabase/models";
+
+type ProjectBriefUpdate =
+    Database["public"]["Tables"]["project_briefs"]["Update"];
 
 export type ProjectBriefStatus =
     | "pending"
@@ -975,7 +979,7 @@ export async function updateProjectBrief(
         ...input,
     });
 
-    const payload: Record<string, unknown> = {
+    const payload: ProjectBriefUpdate = {
         ...input,
         updated_at: new Date().toISOString(),
     };
@@ -993,17 +997,19 @@ export async function updateProjectBrief(
     }
 
     if (input.architectural_style !== undefined) {
-        payload.architectural_style = [...new Set(input.architectural_style)];
+        payload.architectural_style = [
+            ...new Set(input.architectural_style),
+        ];
     }
 
     const { data, error } = await supabase
         .from("project_briefs")
-        .update(payload as never)
+        .update(payload)
         .eq("id", id)
         .select("*")
         .single();
 
-    if (error) {
+    if (error || !data) {
         console.error("updateProjectBrief:", error);
 
         throw new Error("Não foi possível actualizar o briefing.");
@@ -1033,27 +1039,28 @@ export async function updateProjectBriefStatus(
 
     const now = new Date().toISOString();
 
-    const payload: Record<string, unknown> = {
+    const payload: ProjectBriefUpdate = {
         status,
         updated_at: now,
+        rejection_reason:
+            status === "rejected" ? rejectionReason!.trim() : null,
     };
 
-    if (["in_review", "contacted", "approved", "rejected"].includes(status)) {
+    if (
+        ["in_review", "contacted", "approved", "rejected"].includes(status)
+    ) {
         payload.reviewed_by = user.id;
         payload.reviewed_at = now;
     }
 
-    payload.rejection_reason =
-        status === "rejected" ? rejectionReason?.trim() : null;
-
     const { data, error } = await supabase
         .from("project_briefs")
-        .update(payload as never)
+        .update(payload)
         .eq("id", id)
         .select("*")
         .single();
 
-    if (error) {
+    if (error || !data) {
         console.error("updateProjectBriefStatus:", error);
 
         throw new Error("Não foi possível actualizar o estado.");
@@ -1069,17 +1076,21 @@ export async function updateProjectBriefStatus(
 export async function updateProjectBriefNotes(id: string, notes: string) {
     const { supabase } = await requireAdmin();
 
+    const payload: ProjectBriefUpdate = {
+        internal_notes: notes.trim() || null,
+        updated_at: new Date().toISOString(),
+    };
+
     const { data, error } = await supabase
         .from("project_briefs")
-        .update({
-            internal_notes: notes.trim() || null,
-            updated_at: new Date().toISOString(),
-        })
+        .update(payload)
         .eq("id", id)
         .select("*")
         .single();
 
-    if (error) {
+    if (error || !data) {
+        console.error("updateProjectBriefNotes:", error);
+
         throw new Error("Não foi possível guardar as notas internas.");
     }
 

@@ -1,14 +1,14 @@
 
-import { cookies } from "next/headers";
-
 import { createClient } from "@/app/lib/supabase/server";
 
 import type {
   Task,
   TaskBoard,
   TaskColumn,
-  TaskRow,
   TaskColumnRow,
+  TaskMember,
+  TaskPriority,
+  TaskRow,
 } from "@/services/project_tasks";
 
 /* -------------------------------------------------------------------------- */
@@ -19,15 +19,32 @@ async function getSupabase() {
   return createClient();
 }
 
-function mapTask(row: TaskRow): Task {
+function normalizePriority(value: string): TaskPriority {
+  switch (value) {
+    case "Low":
+    case "Medium":
+    case "High":
+    case "Critical":
+      return value;
+
+    default:
+      return "Medium";
+  }
+}
+
+function mapTask(
+  row: TaskRow,
+  assignedMembers: TaskMember[] = [],
+): Task {
   return {
     id: row.task_id,
     projectId: row.project_id,
     title: row.title,
     description: row.description ?? "",
     columnId: row.column_id,
-    assignedTo: row.assigned_to,
-    priority: row.priority,
+    priority: normalizePriority(row.priority),
+    assignedTo: assignedMembers[0]?.profileId ?? null,
+    assignedMembers,
     startDate: row.start_date,
     dueDate: row.due_date,
     estimatedHours: row.estimated_hours,
@@ -36,9 +53,10 @@ function mapTask(row: TaskRow): Task {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     labels: [],
-    members: [],
-    assignedMembers: [],
-    completed: row.completed ?? false,
+    members: assignedMembers.map(
+      (member) => member.profileId,
+    ),
+    completed: row.completed,
   };
 }
 
@@ -50,7 +68,7 @@ function mapColumn(row: TaskColumnRow): TaskColumn {
     position: row.position,
     name: row.name,
     column_id: row.column_id,
-    is_completed: false,
+    is_completed: row.is_completed,
     projectName: null,
   };
 }
@@ -87,6 +105,102 @@ function getErrorMessage(error: {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Task members                                                               */
+/* -------------------------------------------------------------------------- */
+
+async function getTaskMembersByTask(
+  taskIds: string[],
+): Promise<Map<string, TaskMember[]>> {
+  const result = new Map<string, TaskMember[]>();
+
+  const uniqueTaskIds = [
+    ...new Set(taskIds.filter(Boolean)),
+  ];
+
+  if (uniqueTaskIds.length === 0) {
+    return result;
+  }
+
+  const supabase = await getSupabase();
+
+  const {
+    data: taskMembers,
+    error: membersError,
+  } = await supabase
+    .from("task_members")
+    .select("task_id, profile_id")
+    .in("task_id", uniqueTaskIds);
+
+  if (membersError) {
+    throw new Error(getErrorMessage(membersError));
+  }
+
+  if (!taskMembers?.length) {
+    return result;
+  }
+
+  const profileIds = [
+    ...new Set(
+      taskMembers.map((member) => member.profile_id),
+    ),
+  ];
+
+  if (profileIds.length === 0) {
+    return result;
+  }
+
+  const {
+    data: profiles,
+    error: profilesError,
+  } = await supabase
+    .from("profiles")
+    .select(
+      "profile_id, first_name, last_name, job_title",
+    )
+    .in("profile_id", profileIds);
+
+  if (profilesError) {
+    throw new Error(getErrorMessage(profilesError));
+  }
+
+  const profileMap = new Map(
+    (profiles ?? []).map((profile) => [
+      profile.profile_id,
+      profile,
+    ]),
+  );
+
+  for (const taskMember of taskMembers) {
+    const profile = profileMap.get(
+      taskMember.profile_id,
+    );
+
+    if (!profile) {
+      continue;
+    }
+
+    const name =
+      `${profile.first_name} ${profile.last_name}`.trim() ||
+      "Utilizador";
+
+    const member: TaskMember = {
+      profileId: profile.profile_id,
+      name,
+      jobTitle: profile.job_title,
+    };
+
+    const existing =
+      result.get(taskMember.task_id) ?? [];
+
+    existing.push(member);
+
+    result.set(taskMember.task_id, existing);
+  }
+
+  return result;
+}
+
+/* -------------------------------------------------------------------------- */
 /* Task board                                                                 */
 /* -------------------------------------------------------------------------- */
 
@@ -105,9 +219,7 @@ export async function getTaskBoard(
   } = await supabase.auth.getUser();
 
   if (authError) {
-    throw new Error(
-      getErrorMessage(authError),
-    );
+    throw new Error(getErrorMessage(authError));
   }
 
   if (!user) {
@@ -157,7 +269,9 @@ export async function getTaskBoard(
       ...new Set(
         (memberships ?? [])
           .map((membership) => membership.project_id)
-          .filter((id): id is string => Boolean(id)),
+          .filter(
+            (id): id is string => id !== null,
+          ),
       ),
     ];
 
@@ -173,25 +287,22 @@ export async function getTaskBoard(
   /* Tasks and columns                                                        */
   /* ------------------------------------------------------------------------ */
 
-  let tasksQuery = supabase
-    .from("tasks")
-    .select("*")
-    .in("project_id", accessibleProjectIds)
-    .order("position", { ascending: true })
-    .order("created_at", { ascending: true });
-
-  let columnsQuery = supabase
-    .from("task_columns")
-    .select("*")
-    .in("project_id", accessibleProjectIds)
-    .order("position", { ascending: true });
-
   const [
     { data: taskData, error: taskError },
     { data: columnData, error: columnError },
   ] = await Promise.all([
-    tasksQuery,
-    columnsQuery,
+    supabase
+      .from("tasks")
+      .select("*")
+      .in("project_id", accessibleProjectIds)
+      .order("position", { ascending: true })
+      .order("created_at", { ascending: true }),
+
+    supabase
+      .from("task_columns")
+      .select("*")
+      .in("project_id", accessibleProjectIds)
+      .order("position", { ascending: true }),
   ]);
 
   if (taskError) {
@@ -202,17 +313,29 @@ export async function getTaskBoard(
     throw new Error(getErrorMessage(columnError));
   }
 
+  const taskRows: TaskRow[] = taskData ?? [];
+  const columnRows: TaskColumnRow[] = columnData ?? [];
+
+  /* ------------------------------------------------------------------------ */
+  /* Load task members                                                        */
+  /* ------------------------------------------------------------------------ */
+
+  const membersByTask = await getTaskMembersByTask(
+    taskRows.map((task) => task.task_id),
+  );
+
   /* ------------------------------------------------------------------------ */
   /* Map rows                                                                 */
   /* ------------------------------------------------------------------------ */
 
-  const tasks = (
-    (taskData ?? []) as unknown as TaskRow[]
-  ).map(mapTask);
+  const tasks = taskRows.map((row) =>
+    mapTask(
+      row,
+      membersByTask.get(row.task_id) ?? [],
+    ),
+  );
 
-  const columns = (
-    (columnData ?? []) as TaskColumnRow[]
-  ).map(mapColumn);
+  const columns = columnRows.map(mapColumn);
 
   /* ------------------------------------------------------------------------ */
   /* Virtual "Sem lista" column                                               */
@@ -311,7 +434,9 @@ export async function getProjects(
       ...new Set(
         (memberships ?? [])
           .map((membership) => membership.project_id)
-          .filter((id): id is string => Boolean(id)),
+          .filter(
+            (id): id is string => id !== null,
+          ),
       ),
     ];
 
@@ -343,8 +468,10 @@ export async function getProjects(
     );
   }
 
-  const { data: projects, error: projectsError } =
-    await projectsQuery;
+  const {
+    data: projects,
+    error: projectsError,
+  } = await projectsQuery;
 
   if (projectsError) {
     throw new Error(getErrorMessage(projectsError));
@@ -425,7 +552,9 @@ export async function getProjects(
     ...new Set(
       members
         .map((member) => member.profile_id)
-        .filter((id): id is string => Boolean(id)),
+        .filter(
+          (id): id is string => id !== null,
+        ),
     ),
   ];
 
@@ -485,7 +614,7 @@ export async function getProjects(
   >();
 
   for (const member of members) {
-    if (member.project_id === null) {
+    if (!member.project_id) {
       continue;
     }
 
@@ -498,15 +627,23 @@ export async function getProjects(
   }
 
   for (const task of tasks) {
+    if (!task.project_id) {
+      continue;
+    }
+
     const existing =
-      tasksByProject.get(task.project_id ?? "") ?? [];
+      tasksByProject.get(task.project_id) ?? [];
 
     existing.push(task);
 
-    tasksByProject.set(task.project_id ?? "", existing);
+    tasksByProject.set(task.project_id, existing);
   }
 
   for (const phase of phases) {
+    if (!phase.project_id) {
+      continue;
+    }
+
     const existing =
       phasesByProject.get(phase.project_id) ?? [];
 
@@ -613,23 +750,14 @@ export async function getProjects(
 
     return {
       ...project,
-
       client_name: clientName,
-
       progress,
-
       phase_name: phaseName,
-
       task_count: taskCount,
-
       completed_task_count: completedTaskCount,
-
       member_count: projectMembers.length,
-
       member_avatars: memberAvatars,
-
       next_deadline: nextDeadline,
-
       project_manager: managerName
         ? {
             name: managerName,

@@ -228,7 +228,7 @@ const projectHref = (id: string) => `/management/projects/${id}`;
 const taskHref = (task: Task) =>
   task.project_id
     ? projectHref(task.project_id)
-    : "/management/tasks";
+    : "/management/my-tasks";
 
 const focusRing =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#002950] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F7F7F5]";
@@ -780,7 +780,7 @@ export default function AdminDashboard({
       label: "Tarefas atrasadas",
       value: overdue.length,
       icon: AlertTriangle,
-      href: "/management/tasks",
+      href: "/management/my-tasks",
       tone: overdue.length
         ? "text-black bg-slate-200"
         : "text-slate-500 bg-slate-100",
@@ -798,7 +798,7 @@ export default function AdminDashboard({
       label: "Prazos nos próximos 7 dias",
       value: dueThisWeek.length,
       icon: Clock,
-      href: "/management/tasks",
+      href: "/management/my-tasks",
       tone: "text-slate-700 bg-slate-100",
     },
   ];
@@ -826,7 +826,7 @@ export default function AdminDashboard({
       title: "Tarefas pendentes",
       value: pendingTasks.length,
       icon: ClipboardList,
-      href: "/management/tasks",
+      href: "/management/my-tasks",
     },
     {
       title: "Leads activos",
@@ -1106,7 +1106,7 @@ export default function AdminDashboard({
           <Panel
             title="Briefings de projecto"
             subtitle="Pedidos que necessitam de acompanhamento"
-            href="/management/project-briefs"
+            href="/management/project-briefing"
           >
             <div className="grid grid-cols-2 gap-4 px-3 pb-4">
               <div>
@@ -1521,7 +1521,7 @@ export default function AdminDashboard({
           <Panel
             title="Recursos de obra"
             subtitle="Disponibilidade e estado dos recursos"
-            href="/management/resources"
+            href="/management/work-resources"
           >
             <div className="grid grid-cols-2 gap-4 px-3 pb-5 sm:grid-cols-3">
               {[
@@ -1770,7 +1770,7 @@ export default function AdminDashboard({
           <Panel
             title="Próximos prazos"
             subtitle={`${visibleDeadlines.length} apresentados`}
-            href="/management/tasks"
+            href="/management/my-tasks"
             className="max-h-[560px]"
           >
             {visibleDeadlines.length === 0 ? (

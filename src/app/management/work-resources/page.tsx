@@ -29,9 +29,9 @@ export default async function ResourcesPage() {
 
   return (
     <ResourcesClientPage
-      resources={resources as unknown as Resource[]}
-      recentMovements={recentMovements as unknown as ResourceMovement[]}
-      stats={stats as unknown as ResourceStats}
+      resources={resources}
+      recentMovements={recentMovements}
+      stats={stats}
       locations={locations}
       projects={projects}
       profiles={profiles}

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cookies } from "next/headers";
 import { createClient } from "@/app/lib/supabase/server";
 import { getTask } from "./tasks";
 
@@ -9,14 +10,8 @@ export async function submitTaskWork(
 ) {
   const supabase = await createClient();
 
-  const submitTaskWorkRpc = supabase.rpc as unknown as (
-    functionName: "submit_task_work",
-    args: { p_task_id: string; p_notes: string | null },
-  ) => Promise<{ error: { message: string } | null }>;
-
-  const { error } = await submitTaskWorkRpc("submit_task_work", {
+  const { error } = await supabase.rpc("submit_task_work", {
     p_task_id: taskId,
-    p_notes: notes.trim() || null,
   });
 
   if (error) {
@@ -33,21 +28,11 @@ export async function reviewTaskWork(
 ) {
   const supabase = await createClient();
 
-  const reviewTaskWorkRpc = supabase.rpc as unknown as (
-    functionName: "review_task_work",
-    args: {
-      p_submission_id: string;
-      p_decision: "approved" | "changes_requested";
-      p_notes: string | null;
-    },
-  ) => Promise<{ data: string | null; error: { message: string } | null }>;
-
-  const { data: taskId, error } = await reviewTaskWorkRpc(
+  const { data: taskId, error } = await supabase.rpc(
     "review_task_work",
     {
       p_submission_id: submissionId,
       p_decision: decision,
-      p_notes: notes.trim() || null,
     },
   );
 

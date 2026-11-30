@@ -419,7 +419,7 @@ export async function updateProjectDetails(
             error: updateError,
         } = await supabase
             .from("projects")
-            .update(updatePayload as never)
+            .update(updatePayload)
             .eq("project_id", projectId)
             .select("project_id")
             .maybeSingle();

@@ -30,46 +30,24 @@ export default async function HomePage() {
   const projects = await getPublishedPortfolioProjects();
 
   const displayProjects: DisplayProject[] = projects
-    .filter(Boolean)
-    .sort((a, b) => {
-      if (a.is_featured !== b.is_featured) {
-        return a.is_featured ? -1 : 1;
-      }
-
-      return (a.display_order ?? 0) - (b.display_order ?? 0);
-    })
-    .map((project) => {
-      const category = [
-        project.project_type,
-        project.speciality,
-      ]
-        .filter(Boolean)
-        .join(", ");
-
-      const images = [
-        project.cover_image_path,
-        ...(project.gallery_image_paths ?? []),
-      ].filter(
-        (image): image is string =>
-          typeof image === "string" && Boolean(image.trim()),
-      );
-
-      return {
-        id: project.slug || project.id,
-        name: project.title ?? "",
-        category,
-        categories: parseCategories(category),
-        year: project.completion_date
-          ? project.completion_date.slice(0, 4)
-          : "",
-        location: project.location ?? "",
-        summary: project.summary ?? project.description ?? "",
-        description: project.description ?? project.summary ?? "",
-        images: [...new Set(images)],
-        featured: project.is_featured ?? false,
-      };
-    });
-
+  .filter(
+    (project): project is typeof project & { id: string } =>
+      project.project_id !== null,
+  )
+  .map((project) => ({
+    id: project.id,
+    name: project.title,
+    category: project.project_type ?? "",
+    categories: project.services ?? [],
+    year: project.completion_date
+      ? new Date(`${project.completion_date}T00:00:00`).getFullYear().toString()
+      : "",
+    location: project.municipality ?? "",
+    summary: project.description ?? "",
+    description: project.description ?? "",
+    images: project.gallery_image_paths ?? [],
+    featured: project.is_featured ?? false,
+  }));
 
   return (
     <main>

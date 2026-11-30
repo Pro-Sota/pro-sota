@@ -310,7 +310,7 @@ async function syncParticipantColumn(
     }
 
     const existingIds = new Set(
-        ((existing ?? []) as unknown as Record<string, string>[]).map(
+        ((existing ?? []) as Record<string, string>[]).map(
             (row) => row[column],
         ),
     );

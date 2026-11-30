@@ -251,13 +251,13 @@ export default function Dashboard({ data }: DashboardProps) {
       title: "Tarefas em aberto",
       value: openTasks.length,
       icon: ClipboardList,
-      href: "/management/tasks",
+      href: "/management/my-tasks",
     },
     {
       title: "Tarefas em atraso",
       value: overdueTasks.length,
       icon: Clock,
-      href: "/management/tasks",
+      href: "/management/my-tasks",
     },
     {
       title: "Documentos recentes",
@@ -271,7 +271,7 @@ export default function Dashboard({ data }: DashboardProps) {
     {
       label: "Nova tarefa",
       icon: Plus,
-      onClick: () => router.push("/management/tasks"),
+      onClick: () => router.push("/management/my-tasks"),
       primary: true,
     },
     {
@@ -306,7 +306,7 @@ export default function Dashboard({ data }: DashboardProps) {
       return;
     }
 
-    router.push("/management/tasks");
+    router.push("/management/my-tasks");
   }
 
   return (
@@ -410,7 +410,7 @@ export default function Dashboard({ data }: DashboardProps) {
             <SectionHeader
               title="O meu trabalho"
               description="Tarefas que estão sob a sua responsabilidade."
-              href="/management/tasks"
+              href="/management/my-tasks"
             />
 
             <div className="grid divide-y divide-gray-100 md:grid-cols-3 md:divide-x md:divide-y-0">
@@ -545,7 +545,7 @@ export default function Dashboard({ data }: DashboardProps) {
               {openTasks.length > 5 && (
                 <button
                   type="button"
-                  onClick={() => router.push("/management/tasks")}
+                  onClick={() => router.push("/management/my-tasks")}
                   className="mt-3 text-sm text-[#002950] transition-colors hover:text-[#BD9655]"
                 >
                   Ver todas as tarefas
@@ -635,7 +635,7 @@ export default function Dashboard({ data }: DashboardProps) {
               <SectionHeader
                 title="Próximos prazos"
                 description="Datas que deve acompanhar."
-                href="/management/tasks"
+                href="/management/my-tasks"
               />
 
               <div className="p-4 sm:p-5">

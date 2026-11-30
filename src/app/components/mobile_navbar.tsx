@@ -130,7 +130,7 @@ const menuItems: NavigationItem[] = [
     },
     {
         name: "Tarefas",
-        href: "/management/tasks",
+        href: "/management/my-tasks",
         icon: SquareCheck,
         permission: "tasks.view",
     },

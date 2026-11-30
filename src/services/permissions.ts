@@ -124,7 +124,7 @@ export async function getPermissionsPageData(): Promise<PermissionPageData> {
       .select("role_id, permission_id"),
 
     supabase
-      .from("user_permission_overrides" as never)
+      .from("user_permission_overrides")
       .select("profile_id, permission_id, effect"),
   ]);
 

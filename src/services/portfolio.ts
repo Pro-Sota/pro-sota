@@ -1,8 +1,25 @@
 
 import "server-only";
 
-import { cookies } from "next/headers";
 import { createClient } from "@/app/lib/supabase/server";
+import type { Database } from "@/app/lib/supabase/models";
+
+/* -------------------------------------------------------------------------- */
+/* Database types                                                             */
+/* -------------------------------------------------------------------------- */
+
+type PortfolioProjectRow =
+  Database["public"]["Tables"]["portfolio_projects"]["Row"];
+
+type PortfolioProjectInsert =
+  Database["public"]["Tables"]["portfolio_projects"]["Insert"];
+
+type PortfolioProjectDbUpdate =
+  Database["public"]["Tables"]["portfolio_projects"]["Update"];
+
+/* -------------------------------------------------------------------------- */
+/* Constants                                                                  */
+/* -------------------------------------------------------------------------- */
 
 const STORAGE_BUCKET = "portfolio";
 const MAX_FILE_SIZE = 8 * 1024 * 1024;
@@ -14,71 +31,33 @@ const ACCEPTED_TYPES: Record<string, string> = {
   "image/avif": "avif",
 };
 
+/* -------------------------------------------------------------------------- */
+/* Public types                                                               */
+/* -------------------------------------------------------------------------- */
+
 export type PortfolioStatus = "draft" | "published" | "archived";
 
-export interface PortfolioProject {
-  featured: any;
-  category: string;
-  cover_image: any;
-  gallery: never[];
-  id: string;
-  name: any;
-  year: any;
-  location: string;
-  portfolio_project_id: string;
-  project_id: string | null;
-  title: string;
-  slug: string;
-  summary: string;
-  description: string | null;
-  project_code: string | null;
-  client_display_name: string | null;
-  project_type: string;
-  architectural_style: string | null;
-  country: string;
-  speciality: string | null;
-  municipality: string | null;
-  location_name: string | null;
-  area_sqm: number | null;
-  floors: number | null;
-  bedrooms: number | null;
-  bathrooms: number | null;
-  start_date: string | null;
-  completion_date: string | null;
-  services: string[];
-  cover_image_path: string | null;
-  gallery_image_paths: string[];
-  cover_image_alt: string | null;
-  status: PortfolioStatus;
-  is_featured: boolean;
-  display_order: number;
-  seo_title: string | null;
-  seo_description: string | null;
-  published_at: string | null;
-  created_by: string | null;
-  updated_by: string | null;
-  created_at: string;
-  updated_at: string;
-}
+export type PortfolioProject = PortfolioProjectRow;
 
-export interface PortfolioProjectInput {
-  title: string;
-  slug: string;
-  summary: string;
-  description: string | null;
-  project_type: string;
-  country: string;
-  speciality: string | null;
-  municipality: string | null;
-  location_name: string | null;
-  completion_date: string | null;
-  services: string[];
-  cover_image_path: string | null;
-  gallery_image_paths: string[];
-  cover_image_alt: string | null;
-  status: PortfolioStatus;
-  is_featured: boolean;
-}
+export type PortfolioProjectInput = Pick<
+  PortfolioProjectInsert,
+  | "title"
+  | "slug"
+  | "summary"
+  | "description"
+  | "project_type"
+  | "country"
+  | "speciality"
+  | "municipality"
+  | "location_name"
+  | "completion_date"
+  | "services"
+  | "cover_image_path"
+  | "gallery_image_paths"
+  | "cover_image_alt"
+  | "status"
+  | "is_featured"
+>;
 
 export type PortfolioProjectUpdate = Partial<PortfolioProjectInput>;
 
@@ -95,6 +74,10 @@ export interface UploadedPortfolioImage {
   publicUrl: string;
 }
 
+/* -------------------------------------------------------------------------- */
+/* Supabase                                                                   */
+/* -------------------------------------------------------------------------- */
+
 async function getSupabase() {
   return createClient();
 }
@@ -103,11 +86,11 @@ async function getSupabase() {
 /* Helpers                                                                    */
 /* -------------------------------------------------------------------------- */
 
-function sanitizeSearch(value: string) {
-  return value.trim().replace(/[,%()]/g, "");
+function sanitizeSearch(value: string): string {
+  return value.trim().replace(/[,%()_*]/g, "");
 }
 
-function sanitizeFolder(value: string) {
+function sanitizeFolder(value: string): string {
   return (
     value
       .normalize("NFD")
@@ -115,6 +98,35 @@ function sanitizeFolder(value: string) {
       .replace(/[^a-zA-Z0-9/_-]/g, "")
       .replace(/^\/+|\/+$/g, "") || "projects"
   );
+}
+
+function sanitizeStoragePath(path: string): string {
+  const safePath = path.trim();
+
+  if (
+    !safePath ||
+    safePath.startsWith("/") ||
+    safePath.includes("..") ||
+    safePath.includes("\\")
+  ) {
+    throw new Error("Caminho de imagem inválido.");
+  }
+
+  return safePath;
+}
+
+function getPagination(filters: PortfolioFilters) {
+  if (filters.limit === undefined && filters.offset === undefined) {
+    return null;
+  }
+
+  const limit = Math.max(1, Math.min(filters.limit ?? 100, 100));
+  const offset = Math.max(0, filters.offset ?? 0);
+
+  return {
+    from: offset,
+    to: offset + limit - 1,
+  };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -129,6 +141,7 @@ export async function getPublishedPortfolioProjects(
   let query = supabase
     .from("portfolio_projects")
     .select("*")
+    .eq("status", "published")
     .order("display_order", { ascending: true })
     .order("published_at", { ascending: false });
 
@@ -150,16 +163,10 @@ export async function getPublishedPortfolioProjects(
     }
   }
 
-  if (filters.limit !== undefined) {
-    const limit = Math.max(1, Math.min(filters.limit, 100));
-    query = query.limit(limit);
+  const pagination = getPagination(filters);
 
-    if (filters.offset !== undefined) {
-      query = query.range(
-        Math.max(0, filters.offset),
-        Math.max(0, filters.offset) + limit - 1,
-      );
-    }
+  if (pagination) {
+    query = query.range(pagination.from, pagination.to);
   }
 
   const { data, error } = await query;
@@ -169,7 +176,7 @@ export async function getPublishedPortfolioProjects(
     throw new Error("Não foi possível carregar o portefólio.");
   }
 
-  return (data ?? []) as PortfolioProject[];
+  return data ?? [];
 }
 
 export async function getPublishedPortfolioProjectBySlug(
@@ -189,7 +196,7 @@ export async function getPublishedPortfolioProjectBySlug(
     throw new Error("Não foi possível carregar o projecto.");
   }
 
-  return (data as PortfolioProject | null) ?? null;
+  return data;
 }
 
 export async function getPublishedPortfolioTypes(): Promise<string[]> {
@@ -233,26 +240,22 @@ export async function getPortfolioProjects(
     }
   }
 
-  if (filters.limit !== undefined) {
-    const limit = Math.max(1, Math.min(filters.limit, 100));
-    query = query.limit(limit);
+  const pagination = getPagination(filters);
 
-    if (filters.offset !== undefined) {
-      query = query.range(
-        Math.max(0, filters.offset),
-        Math.max(0, filters.offset) + limit - 1,
-      );
-    }
+  if (pagination) {
+    query = query.range(pagination.from, pagination.to);
   }
 
   const { data, error } = await query;
 
   if (error) {
     console.error("getPortfolioProjects:", error.message);
-    throw new Error("Não foi possível carregar os projectos do portefólio.");
+    throw new Error(
+      "Não foi possível carregar os projectos do portefólio.",
+    );
   }
 
-  return (data ?? []) as PortfolioProject[];
+  return data ?? [];
 }
 
 export async function getPortfolioProjectById(
@@ -271,7 +274,7 @@ export async function getPortfolioProjectById(
     throw new Error("Não foi possível carregar o projecto.");
   }
 
-  return (data as PortfolioProject | null) ?? null;
+  return data;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -289,7 +292,9 @@ export async function uploadPortfolioImage(
   const extension = ACCEPTED_TYPES[file.type];
 
   if (!extension) {
-    throw new Error("Formato não permitido. Utilize JPG, PNG, WebP ou AVIF.");
+    throw new Error(
+      "Formato não permitido. Utilize JPG, PNG, WebP ou AVIF.",
+    );
   }
 
   if (file.size > MAX_FILE_SIZE) {
@@ -304,7 +309,9 @@ export async function uploadPortfolioImage(
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    throw new Error("É necessário iniciar sessão para carregar imagens.");
+    throw new Error(
+      "É necessário iniciar sessão para carregar imagens.",
+    );
   }
 
   const safeFolder = sanitizeFolder(folder);
@@ -333,7 +340,9 @@ export async function uploadPortfolioImage(
   };
 }
 
-export async function deletePortfolioImage(path: string): Promise<void> {
+export async function deletePortfolioImage(
+  path: string,
+): Promise<void> {
   const supabase = await getSupabase();
 
   const {
@@ -345,15 +354,7 @@ export async function deletePortfolioImage(path: string): Promise<void> {
     throw new Error("É necessário iniciar sessão.");
   }
 
-  const safePath = path.trim();
-
-  if (
-    !safePath ||
-    safePath.startsWith("/") ||
-    safePath.includes("..")
-  ) {
-    throw new Error("Caminho de imagem inválido.");
-  }
+  const safePath = sanitizeStoragePath(path);
 
   const { error } = await supabase.storage
     .from(STORAGE_BUCKET)
@@ -380,7 +381,9 @@ export async function createPortfolioProject(
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    throw new Error("É necessário iniciar sessão para criar um projecto.");
+    throw new Error(
+      "É necessário iniciar sessão para criar um projecto.",
+    );
   }
 
   const now = new Date().toISOString();
@@ -395,6 +398,7 @@ export async function createPortfolioProject(
     bedrooms: null,
     bathrooms: null,
     start_date: null,
+
     display_order: 0,
     seo_title: input.title.trim(),
     seo_description: input.summary.trim().slice(0, 160),
@@ -419,11 +423,11 @@ export async function createPortfolioProject(
     created_by: user.id,
     updated_by: user.id,
     published_at: input.status === "published" ? now : null,
-  };
+  } satisfies PortfolioProjectInsert;
 
   const { data, error } = await supabase
     .from("portfolio_projects")
-    .insert(payload as never)
+    .insert(payload)
     .select("*")
     .single();
 
@@ -431,17 +435,23 @@ export async function createPortfolioProject(
     console.error("createPortfolioProject:", error.message);
 
     if (error.code === "23505") {
-      throw new Error("Já existe um projecto com este endereço (slug).");
+      throw new Error(
+        "Já existe um projecto com este endereço (slug).",
+      );
     }
 
     if (error.code === "42501") {
-      throw new Error("Não tem permissão para criar projectos no portefólio.");
+      throw new Error(
+        "Não tem permissão para criar projectos no portefólio.",
+      );
     }
 
-    throw new Error("Não foi possível criar o projecto do portefólio.");
+    throw new Error(
+      "Não foi possível criar o projecto do portefólio.",
+    );
   }
 
-  return data as PortfolioProject;
+  return data;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -460,12 +470,14 @@ export async function updatePortfolioProject(
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    throw new Error("É necessário iniciar sessão para editar o projecto.");
+    throw new Error(
+      "É necessário iniciar sessão para editar o projecto.",
+    );
   }
 
   const { status, ...fields } = input;
 
-  const payload: Record<string, unknown> = {
+  const payload: PortfolioProjectDbUpdate = {
     ...fields,
     updated_by: user.id,
     updated_at: new Date().toISOString(),
@@ -487,7 +499,9 @@ export async function updatePortfolioProject(
     payload.status = status;
 
     if (status === "published") {
-      const existing = await getPortfolioProjectById(portfolioProjectId);
+      const existing = await getPortfolioProjectById(
+        portfolioProjectId,
+      );
 
       if (!existing) {
         throw new Error("O projecto não foi encontrado.");
@@ -502,7 +516,7 @@ export async function updatePortfolioProject(
 
   const { data, error } = await supabase
     .from("portfolio_projects")
-    .update(payload as never)
+    .update(payload)
     .eq("portfolio_project_id", portfolioProjectId)
     .select("*")
     .maybeSingle();
@@ -511,7 +525,9 @@ export async function updatePortfolioProject(
     console.error("updatePortfolioProject:", error.message);
 
     if (error.code === "23505") {
-      throw new Error("O endereço do projecto já está a ser utilizado.");
+      throw new Error(
+        "O endereço do projecto já está a ser utilizado.",
+      );
     }
 
     throw new Error("Não foi possível actualizar o projecto.");
@@ -521,7 +537,7 @@ export async function updatePortfolioProject(
     throw new Error("Projecto não encontrado ou sem permissão.");
   }
 
-  return data as PortfolioProject;
+  return data;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -539,7 +555,9 @@ export async function deletePortfolioProject(
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    throw new Error("É necessário iniciar sessão para eliminar o projecto.");
+    throw new Error(
+      "É necessário iniciar sessão para eliminar o projecto.",
+    );
   }
 
   const { data, error } = await supabase

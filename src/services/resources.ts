@@ -1,11 +1,56 @@
+// src/services/resources.ts
+
 import "server-only";
 
-import { cookies } from "next/headers";
-
 import { createClient } from "@/app/lib/supabase/server";
+import type { Database } from "@/app/lib/supabase/models";
 
 /* -------------------------------------------------------------------------- */
-/* Types                                                                      */
+/* Database types                                                             */
+/* -------------------------------------------------------------------------- */
+
+type ResourceRow =
+  Database["public"]["Tables"]["resources"]["Row"];
+
+type ResourceInsert =
+  Database["public"]["Tables"]["resources"]["Insert"];
+
+type ResourceUpdate =
+  Database["public"]["Tables"]["resources"]["Update"];
+
+type ResourceStockRow =
+  Database["public"]["Tables"]["resource_stock"]["Row"];
+
+type ResourceStockInsert =
+  Database["public"]["Tables"]["resource_stock"]["Insert"];
+
+type ResourceLocationRow =
+  Database["public"]["Tables"]["resource_locations"]["Row"];
+
+type ResourceMovementRow =
+  Database["public"]["Tables"]["resource_movements"]["Row"];
+
+type ResourceMovementInsert =
+  Database["public"]["Tables"]["resource_movements"]["Insert"];
+
+type MovementQueryRow = Pick<
+  ResourceMovementRow,
+  | "movement_id"
+  | "resource_id"
+  | "movement_type"
+  | "quantity"
+  | "unit"
+  | "origin_location_id"
+  | "destination_location_id"
+  | "project_id"
+  | "profile_id"
+  | "movement_date"
+  | "notes"
+  | "created_by"
+>;
+
+/* -------------------------------------------------------------------------- */
+/* Domain types                                                               */
 /* -------------------------------------------------------------------------- */
 
 export type ResourceType =
@@ -45,47 +90,32 @@ export type UnitOfMeasure =
   | "caixa"
   | "litro";
 
+export type ResourceMovementType =
+  | "entry"
+  | "exit"
+  | "transfer"
+  | "return"
+  | "consumption"
+  | "maintenance"
+  | "retirement";
+
 /* -------------------------------------------------------------------------- */
 /* Resource                                                                   */
 /* -------------------------------------------------------------------------- */
 
-export type Resource = {
-  resource_id: string;
-
-  resource_code: string;
-  name: string;
-  description: string | null;
-
+export type Resource = Omit<
+  ResourceRow,
+  | "resource_type"
+  | "condition_status"
+  | "operational_status"
+  | "unit_of_measure"
+> & {
   resource_type: ResourceType;
-  category: string | null;
-
-  brand: string | null;
-  model: string | null;
-  serial_number: string | null;
-  asset_tag: string | null;
-
-  unit_of_measure: UnitOfMeasure | null;
-
   condition_status: ResourceCondition;
   operational_status: ResourceOperationalStatus;
+  unit_of_measure: UnitOfMeasure | null;
 
-  acquisition_date: string | null;
-  acquisition_value: number | null;
-  replacement_value: number | null;
-
-  notes: string | null;
-
-  created_by: string | null;
-  updated_by: string | null;
-
-  created_at: string;
-  updated_at: string;
-
-  /*
-   * Optional enriched fields.
-   * These are not columns in public.resources.
-   * They can be populated by joins or related services.
-   */
+  // Enriched fields; these are not columns in public.resources.
   project_id?: string | null;
   project_name?: string | null;
 
@@ -121,43 +151,21 @@ export type Resource = {
 /* Resource movement                                                          */
 /* -------------------------------------------------------------------------- */
 
-export type ResourceMovementType =
-  | "entry"
-  | "exit"
-  | "transfer"
-  | "return"
-  | "consumption"
-  | "maintenance"
-  | "retirement";
-
-export type ResourceMovement = {
-  movement_id: string;
-  movement_date: string;
-
+export type ResourceMovement = Omit<
+  MovementQueryRow,
+  "movement_type"
+> & {
   movement_type: ResourceMovementType;
 
-  resource_id: string;
   resource_name: string;
 
-  quantity: number | null;
-  unit: string | null;
-
-  origin_location_id: string | null;
   origin_location_name: string | null;
-
-  destination_location_id: string | null;
   destination_location_name: string | null;
 
-  project_id: string | null;
   project_name: string | null;
 
-  profile_id: string | null;
   profile_name: string | null;
-
-  created_by: string | null;
   created_by_name: string | null;
-
-  notes: string | null;
 };
 
 /* -------------------------------------------------------------------------- */
@@ -178,45 +186,12 @@ export type ResourceStats = {
 /* Resource stock                                                             */
 /* -------------------------------------------------------------------------- */
 
-export type ResourceStock = {
-  stock_id: string;
-  resource_id: string;
+export type ResourceStock = ResourceStockRow;
 
-  unit: string;
-
-  current_quantity: number;
-  minimum_quantity: number;
-  reserved_quantity: number;
-  quantity_in_projects: number;
-
-  average_unit_cost: number;
-
-  warehouse_id: string | null;
-  supplier_id: string | null;
-
-  batch_number: string | null;
-  expiry_date: string | null;
-
-  created_at: string;
-  updated_at: string;
-};
-
-export type ResourceStockInput = {
-  unit: string | null;
-
-  current_quantity: number;
-  minimum_quantity: number;
-  reserved_quantity?: number;
-  quantity_in_projects?: number;
-
-  average_unit_cost: number;
-
-  warehouse_id: string | null;
-  supplier_id: string | null;
-
-  batch_number: string | null;
-  expiry_date: string | null;
-};
+export type ResourceStockInput = Omit<
+  ResourceStockInsert,
+  "resource_id" | "stock_id" | "created_at" | "updated_at"
+>;
 
 /* -------------------------------------------------------------------------- */
 /* Resource details                                                           */
@@ -230,28 +205,17 @@ export type ResourceDetails = Resource & {
 /* Resource location                                                          */
 /* -------------------------------------------------------------------------- */
 
-export type ResourceLocation = {
-  location_id: string;
-  name: string;
+export type ResourceLocation = Omit<
+  ResourceLocationRow,
+  "location_type"
+> & {
   location_type: ResourceLocationType;
-
-  project_id: string | null;
-  profile_id: string | null;
-  supplier_id: string | null;
-
-  notes: string | null;
 };
 
 /* -------------------------------------------------------------------------- */
-/* Resource form input                                                        */
+/* Form inputs                                                                */
 /* -------------------------------------------------------------------------- */
 
-/*
- * This type now matches the new public.resources table.
- *
- * Stock, batch, supplier, maintenance and location information
- * are intentionally not part of resource creation.
- */
 export type ResourceFormInput = {
   resource_code: string;
   name: string;
@@ -279,20 +243,24 @@ export type ResourceFormInput = {
 
 export type CreateResourceInput = ResourceFormInput;
 
-/* -------------------------------------------------------------------------- */
-/* Resource update input                                                      */
-/* -------------------------------------------------------------------------- */
-
 export type UpdateResourceInput = Partial<ResourceFormInput>;
+
+export type ResourceMovementFormInput = {
+  resource_id: string;
+  movement_type: ResourceMovementType;
+  quantity: number | null;
+  origin_location_id: string | null;
+  destination_location_id: string | null;
+  project_id: string | null;
+  profile_id: string | null;
+  notes: string | null;
+};
 
 /* -------------------------------------------------------------------------- */
 /* Labels                                                                     */
 /* -------------------------------------------------------------------------- */
 
-export const RESOURCE_TYPE_LABELS: Record<
-  ResourceType,
-  string
-> = {
+export const RESOURCE_TYPE_LABELS: Record<ResourceType, string> = {
   material: "Material consumível",
   equipment: "Equipamento",
   tool: "Ferramenta",
@@ -335,11 +303,123 @@ export const RESOURCE_MOVEMENT_TYPE_LABELS: Record<
 };
 
 /* -------------------------------------------------------------------------- */
+/* Runtime validation                                                         */
+/* -------------------------------------------------------------------------- */
+
+const RESOURCE_TYPES: readonly ResourceType[] = [
+  "material",
+  "equipment",
+  "tool",
+  "ppe",
+  "vehicle",
+];
+
+const RESOURCE_CONDITIONS: readonly ResourceCondition[] = [
+  "operational",
+  "restricted",
+  "maintenance",
+  "damaged",
+  "retired",
+];
+
+const RESOURCE_STATUSES: readonly ResourceOperationalStatus[] = [
+  "available",
+  "in_use",
+  "overdue",
+  "missing",
+];
+
+const RESOURCE_LOCATION_TYPES: readonly ResourceLocationType[] = [
+  "warehouse",
+  "office",
+  "project",
+  "employee",
+  "supplier",
+];
+
+const RESOURCE_UNITS: readonly UnitOfMeasure[] = [
+  "unidade",
+  "saco",
+  "kg",
+  "tonelada",
+  "m³",
+  "m",
+  "caixa",
+  "litro",
+];
+
+const MOVEMENT_TYPES: readonly ResourceMovementType[] = [
+  "entry",
+  "exit",
+  "transfer",
+  "return",
+  "consumption",
+  "maintenance",
+  "retirement",
+];
+
+function isOneOf<T extends string>(
+  value: string,
+  values: readonly T[],
+): value is T {
+  return values.some((item) => item === value);
+}
+
+function mapResource(row: ResourceRow): Resource {
+  if (!isOneOf(row.resource_type, RESOURCE_TYPES)) {
+    throw new Error(`Tipo de recurso inválido: ${row.resource_type}`);
+  }
+
+  if (!isOneOf(row.condition_status, RESOURCE_CONDITIONS)) {
+    throw new Error(
+      `Estado de conservação inválido: ${row.condition_status}`,
+    );
+  }
+
+  if (!isOneOf(row.operational_status, RESOURCE_STATUSES)) {
+    throw new Error(
+      `Estado operacional inválido: ${row.operational_status}`,
+    );
+  }
+
+  if (
+    row.unit_of_measure !== null &&
+    !isOneOf(row.unit_of_measure, RESOURCE_UNITS)
+  ) {
+    throw new Error(
+      `Unidade de medida inválida: ${row.unit_of_measure}`,
+    );
+  }
+
+  return {
+    ...row,
+    resource_type: row.resource_type,
+    condition_status: row.condition_status,
+    operational_status: row.operational_status,
+    unit_of_measure: row.unit_of_measure,
+  };
+}
+
+function mapResourceLocation(
+  row: ResourceLocationRow,
+): ResourceLocation {
+  if (!isOneOf(row.location_type, RESOURCE_LOCATION_TYPES)) {
+    throw new Error(
+      `Tipo de localização inválido: ${row.location_type}`,
+    );
+  }
+
+  return {
+    ...row,
+    location_type: row.location_type,
+  };
+}
+
+/* -------------------------------------------------------------------------- */
 /* Supabase                                                                   */
 /* -------------------------------------------------------------------------- */
 
 async function getSupabase() {
-
   return createClient();
 }
 
@@ -354,9 +434,7 @@ function normalizeNullableString(
     return null;
   }
 
-  const normalized = value.trim();
-
-  return normalized || null;
+  return value.trim() || null;
 }
 
 function normalizeMoney(
@@ -367,22 +445,32 @@ function normalizeMoney(
   }
 
   if (!Number.isFinite(value)) {
-    throw new Error(
-      "O valor monetário indicado é inválido.",
-    );
+    throw new Error("O valor monetário indicado é inválido.");
   }
 
   if (value < 0) {
-    throw new Error(
-      "Os valores monetários não podem ser negativos.",
-    );
+    throw new Error("Os valores monetários não podem ser negativos.");
   }
 
   return value;
 }
 
+function getErrorDetails(error: {
+  message: string;
+  details: string;
+  hint: string;
+  code: string;
+}) {
+  return {
+    message: error.message,
+    details: error.details,
+    hint: error.hint,
+    code: error.code,
+  };
+}
+
 /* -------------------------------------------------------------------------- */
-/* Create                                                                     */
+/* Create resource                                                            */
 /* -------------------------------------------------------------------------- */
 
 export async function createResource(
@@ -395,122 +483,49 @@ export async function createResource(
   } = await supabase.auth.getUser();
 
   if (!user) {
-    throw new Error(
-      "Utilizador não autenticado.",
-    );
+    throw new Error("Utilizador não autenticado.");
   }
 
-  const resourceCode =
-    input.resource_code.trim();
-
-  const name =
-    input.name.trim();
+  const resourceCode = input.resource_code.trim();
+  const name = input.name.trim();
 
   if (!resourceCode) {
-    throw new Error(
-      "O código do recurso é obrigatório.",
-    );
+    throw new Error("O código do recurso é obrigatório.");
   }
 
   if (!name) {
-    throw new Error(
-      "O nome do recurso é obrigatório.",
-    );
+    throw new Error("O nome do recurso é obrigatório.");
   }
 
-  const acquisitionValue =
-    normalizeMoney(
-      input.acquisition_value,
-    );
+  const payload = {
+    resource_code: resourceCode,
+    name,
+    description: normalizeNullableString(input.description),
+    resource_type: input.resource_type,
+    category: normalizeNullableString(input.category),
+    brand: normalizeNullableString(input.brand),
+    model: normalizeNullableString(input.model),
+    serial_number: normalizeNullableString(input.serial_number),
+    asset_tag: normalizeNullableString(input.asset_tag),
+    unit_of_measure: input.unit_of_measure || null,
+    condition_status: input.condition_status,
+    operational_status: input.operational_status,
+    acquisition_date: input.acquisition_date || null,
+    acquisition_value: normalizeMoney(input.acquisition_value),
+    replacement_value: normalizeMoney(input.replacement_value),
+    notes: normalizeNullableString(input.notes),
+    created_by: user.id,
+    updated_by: user.id,
+  } satisfies ResourceInsert;
 
-  const replacementValue =
-    normalizeMoney(
-      input.replacement_value,
-    );
-
-  const {
-    data,
-    error,
-  } = await supabase
+  const { data, error } = await supabase
     .from("resources")
-    .insert({
-      resource_code: resourceCode,
-      name,
-
-      description:
-        normalizeNullableString(
-          input.description,
-        ),
-
-      resource_type:
-        input.resource_type,
-
-      category:
-        normalizeNullableString(
-          input.category,
-        ),
-
-      brand:
-        normalizeNullableString(
-          input.brand,
-        ),
-
-      model:
-        normalizeNullableString(
-          input.model,
-        ),
-
-      serial_number:
-        normalizeNullableString(
-          input.serial_number,
-        ),
-
-      asset_tag:
-        normalizeNullableString(
-          input.asset_tag,
-        ),
-
-      unit_of_measure:
-        input.unit_of_measure || null,
-
-      condition_status:
-        input.condition_status ??
-        "operational",
-
-      operational_status:
-        input.operational_status ??
-        "available",
-
-      acquisition_date:
-        input.acquisition_date || null,
-
-      acquisition_value:
-        acquisitionValue,
-
-      replacement_value:
-        replacementValue,
-
-      notes:
-        normalizeNullableString(
-          input.notes,
-        ),
-
-      created_by: user.id,
-      updated_by: user.id,
-    })
+    .insert(payload)
     .select("*")
     .single();
 
   if (error) {
-    console.error(
-      "createResource error:",
-      {
-        message: error.message,
-        details: error.details,
-        hint: error.hint,
-        code: error.code,
-      },
-    );
+    console.error("createResource error:", getErrorDetails(error));
 
     if (error.code === "23505") {
       throw new Error(
@@ -521,11 +536,11 @@ export async function createResource(
     throw new Error(error.message);
   }
 
-  return data as Resource;
+  return mapResource(data);
 }
 
 /* -------------------------------------------------------------------------- */
-/* Update                                                                     */
+/* Update resource                                                            */
 /* -------------------------------------------------------------------------- */
 
 export async function updateResource(
@@ -539,223 +554,113 @@ export async function updateResource(
   } = await supabase.auth.getUser();
 
   if (!user) {
-    throw new Error(
-      "Utilizador não autenticado.",
-    );
+    throw new Error("Utilizador não autenticado.");
   }
 
   if (!resourceId) {
-    throw new Error(
-      "ID do recurso inválido.",
-    );
+    throw new Error("ID do recurso inválido.");
   }
 
-  const payload: Record<
-    string,
-    unknown
-  > = {};
+  const payload: ResourceUpdate = {};
 
-  if (
-    input.resource_code !==
-    undefined
-  ) {
-    const value =
-      input.resource_code.trim();
+  if (input.resource_code !== undefined) {
+    const value = input.resource_code.trim();
 
     if (!value) {
-      throw new Error(
-        "O código do recurso é obrigatório.",
-      );
+      throw new Error("O código do recurso é obrigatório.");
     }
 
     payload.resource_code = value;
   }
 
   if (input.name !== undefined) {
-    const value =
-      input.name.trim();
+    const value = input.name.trim();
 
     if (!value) {
-      throw new Error(
-        "O nome do recurso é obrigatório.",
-      );
+      throw new Error("O nome do recurso é obrigatório.");
     }
 
     payload.name = value;
   }
 
-  if (
-    input.description !==
-    undefined
-  ) {
-    payload.description =
-      normalizeNullableString(
-        input.description,
-      );
+  if (input.description !== undefined) {
+    payload.description = normalizeNullableString(input.description);
   }
 
-  if (
-    input.resource_type !==
-    undefined
-  ) {
-    payload.resource_type =
-      input.resource_type;
+  if (input.resource_type !== undefined) {
+    payload.resource_type = input.resource_type;
   }
 
-  if (
-    input.category !==
-    undefined
-  ) {
-    payload.category =
-      normalizeNullableString(
-        input.category,
-      );
+  if (input.category !== undefined) {
+    payload.category = normalizeNullableString(input.category);
   }
 
   if (input.brand !== undefined) {
-    payload.brand =
-      normalizeNullableString(
-        input.brand,
-      );
+    payload.brand = normalizeNullableString(input.brand);
   }
 
   if (input.model !== undefined) {
-    payload.model =
-      normalizeNullableString(
-        input.model,
-      );
+    payload.model = normalizeNullableString(input.model);
   }
 
-  if (
-    input.serial_number !==
-    undefined
-  ) {
-    payload.serial_number =
-      normalizeNullableString(
-        input.serial_number,
-      );
+  if (input.serial_number !== undefined) {
+    payload.serial_number = normalizeNullableString(input.serial_number);
   }
 
-  if (
-    input.asset_tag !==
-    undefined
-  ) {
-    payload.asset_tag =
-      normalizeNullableString(
-        input.asset_tag,
-      );
+  if (input.asset_tag !== undefined) {
+    payload.asset_tag = normalizeNullableString(input.asset_tag);
   }
 
-  if (
-    input.unit_of_measure !==
-    undefined
-  ) {
-    payload.unit_of_measure =
-      input.unit_of_measure || null;
+  if (input.unit_of_measure !== undefined) {
+    payload.unit_of_measure = input.unit_of_measure || null;
   }
 
-  if (
-    input.condition_status !==
-    undefined
-  ) {
-    payload.condition_status =
-      input.condition_status;
+  if (input.condition_status !== undefined) {
+    payload.condition_status = input.condition_status;
   }
 
-  if (
-    input.operational_status !==
-    undefined
-  ) {
-    payload.operational_status =
-      input.operational_status;
+  if (input.operational_status !== undefined) {
+    payload.operational_status = input.operational_status;
   }
 
-  if (
-    input.acquisition_date !==
-    undefined
-  ) {
-    payload.acquisition_date =
-      input.acquisition_date || null;
+  if (input.acquisition_date !== undefined) {
+    payload.acquisition_date = input.acquisition_date || null;
   }
 
-  if (
-    input.acquisition_value !==
-    undefined
-  ) {
-    payload.acquisition_value =
-      normalizeMoney(
-        input.acquisition_value,
-      );
+  if (input.acquisition_value !== undefined) {
+    payload.acquisition_value = normalizeMoney(input.acquisition_value);
   }
 
-  if (
-    input.replacement_value !==
-    undefined
-  ) {
-    payload.replacement_value =
-      normalizeMoney(
-        input.replacement_value,
-      );
+  if (input.replacement_value !== undefined) {
+    payload.replacement_value = normalizeMoney(input.replacement_value);
   }
 
   if (input.notes !== undefined) {
-    payload.notes =
-      normalizeNullableString(
-        input.notes,
-      );
+    payload.notes = normalizeNullableString(input.notes);
   }
 
-  if (
-    Object.keys(payload).length ===
-    0
-  ) {
-    const existing =
-      await getResourceById(
-        resourceId,
-      );
+  if (Object.keys(payload).length === 0) {
+    const existing = await getResourceById(resourceId);
 
     if (!existing) {
-      throw new Error(
-        "Recurso não encontrado.",
-      );
+      throw new Error("Recurso não encontrado.");
     }
 
     return existing;
   }
 
   payload.updated_by = user.id;
+  payload.updated_at = new Date().toISOString();
 
-  /*
-   * The database trigger also updates updated_at.
-   * Setting it here keeps the service safe even if the
-   * trigger has not yet been deployed.
-   */
-  payload.updated_at =
-    new Date().toISOString();
-
-  const {
-    data,
-    error,
-  } = await supabase
+  const { data, error } = await supabase
     .from("resources")
-    .update(payload as never)
-    .eq(
-      "resource_id",
-      resourceId,
-    )
+    .update(payload)
+    .eq("resource_id", resourceId)
     .select("*")
     .single();
 
   if (error) {
-    console.error(
-      "updateResource error:",
-      {
-        message: error.message,
-        details: error.details,
-        hint: error.hint,
-        code: error.code,
-      },
-    );
+    console.error("updateResource error:", getErrorDetails(error));
 
     if (error.code === "23505") {
       throw new Error(
@@ -766,11 +671,11 @@ export async function updateResource(
     throw new Error(error.message);
   }
 
-  return data as Resource;
+  return mapResource(data);
 }
 
 /* -------------------------------------------------------------------------- */
-/* Get by ID                                                                  */
+/* Get resource by ID                                                         */
 /* -------------------------------------------------------------------------- */
 
 export async function getResourceById(
@@ -780,40 +685,24 @@ export async function getResourceById(
     return null;
   }
 
-  const supabase =
-    await getSupabase();
+  const supabase = await getSupabase();
 
-  const {
-    data,
-    error,
-  } = await supabase
+  const { data, error } = await supabase
     .from("resources")
     .select("*")
-    .eq(
-      "resource_id",
-      resourceId,
-    )
+    .eq("resource_id", resourceId)
     .maybeSingle();
 
   if (error) {
-    console.error(
-      "getResourceById error:",
-      {
-        message: error.message,
-        details: error.details,
-        hint: error.hint,
-        code: error.code,
-      },
-    );
-
+    console.error("getResourceById error:", getErrorDetails(error));
     throw new Error(error.message);
   }
 
-  return data as Resource | null;
+  return data ? mapResource(data) : null;
 }
 
 /* -------------------------------------------------------------------------- */
-/* Get details by ID                                                          */
+/* Get resource details                                                       */
 /* -------------------------------------------------------------------------- */
 
 export async function getResourceDetailsById(
@@ -823,19 +712,12 @@ export async function getResourceDetailsById(
     return null;
   }
 
-  const supabase =
-    await getSupabase();
+  const supabase = await getSupabase();
 
-  const {
-    data: resource,
-    error: resourceError,
-  } = await supabase
+  const { data: resource, error: resourceError } = await supabase
     .from("resources")
     .select("*")
-    .eq(
-      "resource_id",
-      resourceId,
-    )
+    .eq("resource_id", resourceId)
     .maybeSingle();
 
   if (resourceError) {
@@ -844,29 +726,17 @@ export async function getResourceDetailsById(
       resourceError,
     );
 
-    throw new Error(
-      resourceError.message,
-    );
+    throw new Error(resourceError.message);
   }
 
   if (!resource) {
     return null;
   }
 
-  /*
-   * Stock remains separate from resources.
-   * This is important after the new schema change.
-   */
-  const {
-    data: stock,
-    error: stockError,
-  } = await supabase
+  const { data: stock, error: stockError } = await supabase
     .from("resource_stock")
     .select("*")
-    .eq(
-      "resource_id",
-      resourceId,
-    )
+    .eq("resource_id", resourceId)
     .maybeSingle();
 
   if (stockError) {
@@ -875,178 +745,83 @@ export async function getResourceDetailsById(
       stockError,
     );
 
-    throw new Error(
-      stockError.message,
-    );
+    throw new Error(stockError.message);
   }
 
   return {
-    ...(resource as Resource),
-
-    stock: stock
-      ? ({
-        ...stock,
-
-        current_quantity:
-          Number(
-            stock.current_quantity ??
-            0,
-          ),
-
-        minimum_quantity:
-          Number(
-            stock.minimum_quantity ??
-            0,
-          ),
-
-        reserved_quantity:
-          Number(
-            stock.reserved_quantity ??
-            0,
-          ),
-
-        quantity_in_projects:
-          Number(
-            stock.quantity_in_projects ??
-            0,
-          ),
-
-        average_unit_cost:
-          Number(
-            stock.average_unit_cost ??
-            0,
-          ),
-      } as ResourceStock)
-      : null,
+    ...mapResource(resource),
+    stock,
   };
 }
 
 /* -------------------------------------------------------------------------- */
-/* Get all                                                                    */
+/* Get all resources                                                          */
 /* -------------------------------------------------------------------------- */
 
-export async function getResources(): Promise<
-  Resource[]
-> {
-  const supabase =
-    await getSupabase();
+export async function getResources(): Promise<Resource[]> {
+  const supabase = await getSupabase();
 
-  const {
-    data,
-    error,
-  } = await supabase
+  const { data, error } = await supabase
     .from("resources")
     .select("*")
-    .order("created_at", {
-      ascending: false,
-    });
+    .order("created_at", { ascending: false });
 
   if (error) {
-    console.error(
-      "getResources error:",
-      {
-        message: error.message,
-        details: error.details,
-        hint: error.hint,
-        code: error.code,
-      },
-    );
-
+    console.error("getResources error:", getErrorDetails(error));
     throw new Error(error.message);
   }
 
-  return (data ?? []) as Resource[];
+  return (data ?? []).map(mapResource);
 }
 
 /* -------------------------------------------------------------------------- */
-/* Stats                                                                      */
+/* Resource statistics                                                        */
 /* -------------------------------------------------------------------------- */
 
-export async function getResourceStats(): Promise<
-  ResourceStats
-> {
-  const supabase =
-    await getSupabase();
+export async function getResourceStats(): Promise<ResourceStats> {
+  const supabase = await getSupabase();
 
-  const {
-    data,
-    error,
-  } = await supabase
+  const { data, error } = await supabase
     .from("resources")
     .select(
-      `
-        resource_id,
-        replacement_value,
-        operational_status,
-        condition_status
-      `,
+      "resource_id, replacement_value, operational_status, condition_status",
     );
 
   if (error) {
-    console.error(
-      "getResourceStats error:",
-      {
-        message: error.message,
-        details: error.details,
-        hint: error.hint,
-        code: error.code,
-      },
-    );
-
+    console.error("getResourceStats error:", getErrorDetails(error));
     throw new Error(error.message);
   }
 
   const resources = data ?? [];
 
   return {
-    totalResources:
-      resources.length,
+    totalResources: resources.length,
 
-    totalReplacementValue:
-      resources.reduce(
-        (total, resource) =>
-          total +
-          Number(
-            resource.replacement_value ??
-            0,
-          ),
-        0,
-      ),
+    totalReplacementValue: resources.reduce(
+      (total, resource) =>
+        total + Number(resource.replacement_value ?? 0),
+      0,
+    ),
 
-    availableResources:
-      resources.filter(
-        (resource) =>
-          resource.operational_status ===
-          "available",
-      ).length,
+    availableResources: resources.filter(
+      (resource) => resource.operational_status === "available",
+    ).length,
 
-    resourcesInUse:
-      resources.filter(
-        (resource) =>
-          resource.operational_status ===
-          "in_use",
-      ).length,
+    resourcesInUse: resources.filter(
+      (resource) => resource.operational_status === "in_use",
+    ).length,
 
-    resourcesInMaintenance:
-      resources.filter(
-        (resource) =>
-          resource.condition_status ===
-          "maintenance",
-      ).length,
+    resourcesInMaintenance: resources.filter(
+      (resource) => resource.condition_status === "maintenance",
+    ).length,
 
-    missingResources:
-      resources.filter(
-        (resource) =>
-          resource.operational_status ===
-          "missing",
-      ).length,
+    missingResources: resources.filter(
+      (resource) => resource.operational_status === "missing",
+    ).length,
 
-    damagedResources:
-      resources.filter(
-        (resource) =>
-          resource.condition_status ===
-          "damaged",
-      ).length,
+    damagedResources: resources.filter(
+      (resource) => resource.condition_status === "damaged",
+    ).length,
   };
 }
 
@@ -1054,23 +829,14 @@ export async function getResourceStats(): Promise<
 /* Resource locations                                                         */
 /* -------------------------------------------------------------------------- */
 
-
 export async function getResourceLocations(): Promise<ResourceLocation[]> {
-  const supabase =
-    await getSupabase();
+  const supabase = await getSupabase();
 
   const { data, error } = await supabase
     .from("resource_locations")
-    .select(`
-      location_id,
-      name,
-      location_type,
-      project_id,
-      profile_id,
-      supplier_id,
-      notes,
-      created_at
-    `)
+    .select(
+      "location_id, name, location_type, project_id, profile_id, supplier_id, notes, created_at",
+    )
     .order("name", { ascending: true });
 
   if (error) {
@@ -1078,10 +844,7 @@ export async function getResourceLocations(): Promise<ResourceLocation[]> {
     throw new Error("Não foi possível carregar as localizações.");
   }
 
-  return (data ?? []).map((location) => ({
-    ...location,
-    location_type: location.location_type as ResourceLocationType,
-  }));
+  return (data ?? []).map(mapResourceLocation);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1093,81 +856,9 @@ export async function getRecentResourceMovements(
 ): Promise<ResourceMovement[]> {
   const supabase = await getSupabase();
 
-  const safeLimit = Math.max(
-    1,
-    Math.min(100, Math.floor(limit)),
-  );
+  const safeLimit = Math.max(1, Math.min(100, Math.floor(limit)));
 
-  const {
-    data,
-    error,
-  } = await supabase
-    .from("resource_movements")
-    .select(`
-      movement_id,
-      resource_id,
-      movement_type,
-      quantity,
-      unit,
-      origin_location_id,
-      destination_location_id,
-      project_id,
-      profile_id,
-      movement_date,
-      notes,
-      created_by
-    `)
-    .order("movement_date", {
-      ascending: false,
-    })
-    .limit(safeLimit);
-
-  if (error) {
-    console.error(
-      "[Resources] Failed to query resource_movements",
-      error,
-    );
-
-    console.error(
-      "[Resources] Error details",
-      JSON.stringify(
-        error,
-        Object.getOwnPropertyNames(error),
-        2,
-      ),
-    );
-
-    throw new Error(
-      `Não foi possível carregar as movimentações: ${
-        error.message || "Erro desconhecido do Supabase."
-      }`,
-    );
-  }
-
-  return enrichMovements(
-    supabase,
-    data ?? [],
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/* Resource movements                                                         */
-/* -------------------------------------------------------------------------- */
-
-export async function getResourceMovements(
-  resourceId: string,
-): Promise<ResourceMovement[]> {
-  if (!resourceId) {
-    return [];
-  }
-
-  const supabase =
-    await getSupabase();
-
-  const {
-    data,
-    error,
-  } = await supabase
+  const { data, error } = await supabase
     .from("resource_movements")
     .select(
       `
@@ -1185,102 +876,101 @@ export async function getResourceMovements(
         created_by
       `,
     )
-    .eq(
-      "resource_id",
-      resourceId,
-    )
-    .order("movement_date", {
-      ascending: false,
-    });
+    .order("movement_date", { ascending: false })
+    .limit(safeLimit);
 
   if (error) {
-    console.error(
-      "getResourceMovements error:",
-      {
-        message: error.message,
-        details: error.details,
-        hint: error.hint,
-        code: error.code,
-      },
-    );
+    console.error("[Resources] Failed to query resource_movements", error);
 
-    throw new Error(error.message);
+    throw new Error(
+      `Não foi possível carregar as movimentações: ${error.message}`,
+    );
   }
 
-  return enrichMovements(
-    supabase,
-    data ?? [],
-  );
+  return enrichMovements(supabase, data ?? []);
 }
 
 /* -------------------------------------------------------------------------- */
-/* Movement enrichment                                                        */
+/* Movements by resource                                                      */
+/* -------------------------------------------------------------------------- */
+
+export async function getResourceMovements(
+  resourceId: string,
+): Promise<ResourceMovement[]> {
+  if (!resourceId) {
+    return [];
+  }
+
+  const supabase = await getSupabase();
+
+  const { data, error } = await supabase
+    .from("resource_movements")
+    .select(
+      `
+        movement_id,
+        resource_id,
+        movement_type,
+        quantity,
+        unit,
+        origin_location_id,
+        destination_location_id,
+        project_id,
+        profile_id,
+        movement_date,
+        notes,
+        created_by
+      `,
+    )
+    .eq("resource_id", resourceId)
+    .order("movement_date", { ascending: false });
+
+  if (error) {
+    console.error("getResourceMovements error:", getErrorDetails(error));
+    throw new Error(error.message);
+  }
+
+  return enrichMovements(supabase, data ?? []);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Movement enrichment                                                       */
 /* -------------------------------------------------------------------------- */
 
 async function enrichMovements(
-  supabase: Awaited<
-    ReturnType<typeof getSupabase>
-  >,
-  movements: Array<{
-    movement_id: string;
-    resource_id: string;
-    movement_type: string;
-    quantity: number | null;
-    unit: string | null;
-    origin_location_id: string | null;
-    destination_location_id: string | null;
-    project_id: string | null;
-    profile_id: string | null;
-    movement_date: string;
-    notes: string | null;
-    created_by: string | null;
-  }>,
+  supabase: Awaited<ReturnType<typeof getSupabase>>,
+  movements: MovementQueryRow[],
 ): Promise<ResourceMovement[]> {
-  if (!movements.length) {
+  if (movements.length === 0) {
     return [];
   }
 
   const resourceIds = [
-    ...new Set(
-      movements
-        .map(
-          (movement) =>
-            movement.resource_id,
-        )
-        .filter(Boolean),
-    ),
+    ...new Set(movements.map((movement) => movement.resource_id)),
   ];
 
   const profileIds = [
     ...new Set(
-      movements
-        .flatMap((movement) => [
-          movement.profile_id,
-          movement.created_by,
-        ])
-        .filter((id): id is string => typeof id === "string"),
+      movements.flatMap((movement) => [
+        movement.profile_id,
+        movement.created_by,
+      ]).filter((id): id is string => id !== null),
     ),
   ];
 
   const projectIds = [
     ...new Set(
       movements
-        .map(
-          (movement) =>
-            movement.project_id,
-        )
-        .filter((id): id is string => typeof id === "string"),
+        .map((movement) => movement.project_id)
+        .filter((id): id is string => id !== null),
     ),
   ];
 
   const locationIds = [
     ...new Set(
-      movements
-        .flatMap((movement) => [
-          movement.origin_location_id,
-          movement.destination_location_id,
-        ])
-        .filter((id): id is string => typeof id === "string"),
+      movements.flatMap((movement) => [
+        movement.origin_location_id,
+        movement.destination_location_id,
+      ]).filter((id): id is string => id !== null),
     ),
   ];
 
@@ -1290,225 +980,122 @@ async function enrichMovements(
     projectsResult,
     locationsResult,
   ] = await Promise.all([
-    resourceIds.length
-      ? supabase
-        .from("resources")
-        .select(
-          "resource_id, name",
-        )
-        .in(
-          "resource_id",
-          resourceIds,
-        )
-      : Promise.resolve({
-        data: [],
-        error: null,
-      }),
+    supabase
+      .from("resources")
+      .select("resource_id, name")
+      .in("resource_id", resourceIds),
 
     profileIds.length
       ? supabase
-        .from("profiles")
-        .select(
-          "profile_id, first_name, last_name",
-        )
-        .in(
-          "profile_id",
-          profileIds,
-        )
-      : Promise.resolve({
-        data: [],
-        error: null,
-      }),
+          .from("profiles")
+          .select("profile_id, first_name, last_name")
+          .in("profile_id", profileIds)
+      : Promise.resolve({ data: [], error: null }),
 
     projectIds.length
       ? supabase
-        .from("projects")
-        .select(
-          "project_id, title",
-        )
-        .in(
-          "project_id",
-          projectIds,
-        )
-      : Promise.resolve({
-        data: [],
-        error: null,
-      }),
+          .from("projects")
+          .select("project_id, title")
+          .in("project_id", projectIds)
+      : Promise.resolve({ data: [], error: null }),
 
     locationIds.length
       ? supabase
-        .from("resource_locations")
-        .select(
-          "location_id, name",
-        )
-        .in(
-          "location_id",
-          locationIds,
-        )
-      : Promise.resolve({
-        data: [],
-        error: null,
-      }),
+          .from("resource_locations")
+          .select("location_id, name")
+          .in("location_id", locationIds)
+      : Promise.resolve({ data: [], error: null }),
   ]);
 
   if (resourcesResult.error) {
-    throw new Error(
-      resourcesResult.error.message,
-    );
+    throw new Error(resourcesResult.error.message);
   }
 
   if (profilesResult.error) {
-    throw new Error(
-      profilesResult.error.message,
-    );
+    throw new Error(profilesResult.error.message);
   }
 
   if (projectsResult.error) {
-    throw new Error(
-      projectsResult.error.message,
-    );
+    throw new Error(projectsResult.error.message);
   }
 
   if (locationsResult.error) {
-    throw new Error(
-      locationsResult.error.message,
-    );
+    throw new Error(locationsResult.error.message);
   }
 
-  const resourceMap =
-    new Map<string, string>(
-      (resourcesResult.data ?? []).map(
-        (resource) => [
-          resource.resource_id,
-          resource.name,
-        ],
-      ),
-    );
+  const resourceMap = new Map(
+    (resourcesResult.data ?? []).map((resource) => [
+      resource.resource_id,
+      resource.name,
+    ]),
+  );
 
-  const profileMap =
-    new Map<string, string>();
+  const profileMap = new Map<string, string>();
 
-  for (
-    const profile of
-    profilesResult.data ?? []
-  ) {
-    const name = [
-      profile.first_name,
-      profile.last_name,
-    ]
-      .filter(Boolean)
+  for (const profile of profilesResult.data ?? []) {
+    const name = [profile.first_name, profile.last_name]
+      .filter((part): part is string => Boolean(part))
       .join(" ");
 
-    profileMap.set(
-      profile.profile_id,
-      name || "Utilizador",
-    );
+    profileMap.set(profile.profile_id, name || "Utilizador");
   }
 
-  const projectMap =
-    new Map<string, string>(
-      (projectsResult.data ?? []).map(
-        (project) => [
-          project.project_id,
-          project.title,
-        ],
-      ),
-    );
+  const projectMap = new Map(
+    (projectsResult.data ?? []).map((project) => [
+      project.project_id,
+      project.title,
+    ]),
+  );
 
-  const locationMap =
-    new Map<string, string>(
-      (locationsResult.data ?? []).map(
-        (location) => [
-          location.location_id,
-          location.name,
-        ],
-      ),
-    );
+  const locationMap = new Map(
+    (locationsResult.data ?? []).map((location) => [
+      location.location_id,
+      location.name,
+    ]),
+  );
 
-  return movements.map(
-    (movement) => ({
-      movement_id:
-        movement.movement_id,
+  return movements.map((movement) => {
+    if (!isOneOf(movement.movement_type, MOVEMENT_TYPES)) {
+      throw new Error(
+        `Tipo de movimentação inválido: ${movement.movement_type}`,
+      );
+    }
 
-      movement_date:
-        movement.movement_date,
+    return {
+      ...movement,
 
-      movement_type:
-        movement.movement_type as ResourceMovementType,
-
-      resource_id:
-        movement.resource_id,
+      movement_type: movement.movement_type,
 
       resource_name:
-        resourceMap.get(
-          movement.resource_id,
-        ) ??
+        resourceMap.get(movement.resource_id) ??
         "Recurso desconhecido",
 
-      quantity:
-        movement.quantity !== null
-          ? Number(
-            movement.quantity,
-          )
-          : null,
+      origin_location_name: movement.origin_location_id
+        ? locationMap.get(movement.origin_location_id) ?? null
+        : null,
 
-      unit: movement.unit,
+      destination_location_name: movement.destination_location_id
+        ? locationMap.get(movement.destination_location_id) ?? null
+        : null,
 
-      origin_location_id:
-        movement.origin_location_id,
+      project_name: movement.project_id
+        ? projectMap.get(movement.project_id) ?? null
+        : null,
 
-      origin_location_name:
-        movement.origin_location_id
-          ? locationMap.get(
-            movement.origin_location_id,
-          ) ?? null
-          : null,
+      profile_name: movement.profile_id
+        ? profileMap.get(movement.profile_id) ?? null
+        : null,
 
-      destination_location_id:
-        movement.destination_location_id,
-
-      destination_location_name:
-        movement.destination_location_id
-          ? locationMap.get(
-            movement.destination_location_id,
-          ) ?? null
-          : null,
-
-      project_id:
-        movement.project_id,
-
-      project_name:
-        movement.project_id
-          ? projectMap.get(
-            movement.project_id,
-          ) ?? null
-          : null,
-
-      profile_id:
-        movement.profile_id,
-
-      profile_name:
-        movement.profile_id
-          ? profileMap.get(
-            movement.profile_id,
-          ) ?? null
-          : null,
-
-      created_by:
-        movement.created_by,
-
-      created_by_name:
-        movement.created_by
-          ? profileMap.get(
-            movement.created_by,
-          ) ?? null
-          : null,
-
-      notes: movement.notes,
-    }),
-  );
+      created_by_name: movement.created_by
+        ? profileMap.get(movement.created_by) ?? null
+        : null,
+    };
+  });
 }
 
+/* -------------------------------------------------------------------------- */
+/* Project options                                                            */
+/* -------------------------------------------------------------------------- */
 
 export type ResourceMovementProjectOption = {
   project_id: string;
@@ -1521,156 +1108,117 @@ export type ResourceMovementProjectOption = {
 export async function getProjectsForResourceMovement(): Promise<
   ResourceMovementProjectOption[]
 > {
-  try {
-    const supabase = await createClient();
+  const supabase = await getSupabase();
 
-    const { data, error } = await supabase
-      .from("projects")
-      .select(`
-        project_id,
-        project_code,
-        title,
-        municipality,
-        status
-      `)
-      .order("title", { ascending: true });
+  const { data, error } = await supabase
+    .from("projects")
+    .select("project_id, project_code, title, municipality, status")
+    .order("title", { ascending: true });
 
-    if (error) {
-      console.error(
-        "getProjectsForResourceMovement error:",
-        error,
-      );
-
-      throw new Error(
-        "Não foi possível carregar as obras.",
-      );
-    }
-
-    return data ?? [];
-  } catch (error) {
-    console.error(
-      "getProjectsForResourceMovement error:",
-      error,
-    );
-
-    throw error;
+  if (error) {
+    console.error("getProjectsForResourceMovement error:", error);
+    throw new Error("Não foi possível carregar as obras.");
   }
+
+  return data ?? [];
 }
 
-export type ResourceMovementFormInput = {
-  resource_id: string;
-  movement_type: ResourceMovementType;
-  quantity: number | null;
-  origin_location_id: string | null;
-  destination_location_id: string | null;
-  project_id: string | null;
-  profile_id: string | null;
-  notes: string | null;
-};
+/* -------------------------------------------------------------------------- */
+/* Create movement                                                            */
+/* -------------------------------------------------------------------------- */
 
 export async function createResourceMovement(
   input: ResourceMovementFormInput,
-) {
-  const supabase = await createClient();
+): Promise<MovementQueryRow> {
+  const supabase = await getSupabase();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    throw new Error("Utilizador não autenticado.");
+  }
 
   if (!input.resource_id) {
     throw new Error("O recurso é obrigatório.");
   }
 
   if (!input.movement_type) {
-    throw new Error(
-      "O tipo de movimentação é obrigatório.",
-    );
+    throw new Error("O tipo de movimentação é obrigatório.");
   }
 
   if (
     input.quantity !== null &&
-    (!Number.isFinite(input.quantity) ||
-      input.quantity <= 0)
+    (!Number.isFinite(input.quantity) || input.quantity <= 0)
   ) {
-    throw new Error(
-      "A quantidade deve ser superior a zero.",
-    );
+    throw new Error("A quantidade deve ser superior a zero.");
   }
 
   if (
     input.movement_type === "transfer" &&
     !input.origin_location_id
   ) {
-    throw new Error(
-      "A origem é obrigatória para uma transferência.",
-    );
+    throw new Error("A origem é obrigatória para uma transferência.");
   }
 
   if (
     input.movement_type === "transfer" &&
     !input.destination_location_id
   ) {
-    throw new Error(
-      "O destino é obrigatório para uma transferência.",
-    );
+    throw new Error("O destino é obrigatório para uma transferência.");
   }
 
   if (
     input.origin_location_id &&
     input.destination_location_id &&
-    input.origin_location_id ===
-      input.destination_location_id
+    input.origin_location_id === input.destination_location_id
   ) {
-    throw new Error(
-      "A origem e o destino não podem ser iguais.",
-    );
+    throw new Error("A origem e o destino não podem ser iguais.");
   }
 
   if (
     input.movement_type === "consumption" &&
     !input.project_id
   ) {
-    throw new Error(
-      "A obra é obrigatória para um consumo.",
-    );
+    throw new Error("A obra é obrigatória para um consumo.");
   }
+
+  const payload = {
+    resource_id: input.resource_id,
+    movement_type: input.movement_type,
+    quantity: input.quantity,
+    origin_location_id: input.origin_location_id,
+    destination_location_id: input.destination_location_id,
+    project_id: input.project_id,
+    profile_id: input.profile_id,
+    notes: normalizeNullableString(input.notes),
+    created_by: user.id,
+  } satisfies ResourceMovementInsert;
 
   const { data, error } = await supabase
     .from("resource_movements")
-    .insert({
-      resource_id: input.resource_id,
-      movement_type: input.movement_type,
-      quantity: input.quantity,
-      origin_location_id:
-        input.origin_location_id,
-      destination_location_id:
-        input.destination_location_id,
-      project_id: input.project_id,
-      profile_id: input.profile_id,
-      notes: input.notes,
-    })
-    .select(`
-      movement_id,
-      resource_id,
-      movement_type,
-      quantity,
-      unit,
-      origin_location_id,
-      destination_location_id,
-      project_id,
-      profile_id,
-      movement_date,
-      notes,
-      created_by
-    `)
+    .insert(payload)
+    .select(
+      `
+        movement_id,
+        resource_id,
+        movement_type,
+        quantity,
+        unit,
+        origin_location_id,
+        destination_location_id,
+        project_id,
+        profile_id,
+        movement_date,
+        notes,
+        created_by
+      `,
+    )
     .single();
 
   if (error) {
-    console.error(
-      "createResourceMovement error:",
-      {
-        message: error.message,
-        details: error.details,
-        hint: error.hint,
-        code: error.code,
-      },
-    );
+    console.error("createResourceMovement error:", getErrorDetails(error));
 
     throw new Error(
       `Não foi possível registar a movimentação: ${error.message}`,
@@ -1679,6 +1227,10 @@ export async function createResourceMovement(
 
   return data;
 }
+
+/* -------------------------------------------------------------------------- */
+/* Profile options                                                            */
+/* -------------------------------------------------------------------------- */
 
 export type ResourceMovementProfileOption = {
   profile_id: string;
@@ -1689,42 +1241,21 @@ export type ResourceMovementProfileOption = {
 export async function getProfilesForResourceMovement(): Promise<
   ResourceMovementProfileOption[]
 > {
-  try {
-    const supabase = await createClient();
+  const supabase = await getSupabase();
 
-    const { data, error } = await supabase
-      .from("profiles")
-      .select(`
-        profile_id,
-        first_name,
-        last_name
-      `)
-      .order("first_name", { ascending: true })
-      .order("last_name", { ascending: true });
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("profile_id, first_name, last_name")
+    .order("first_name", { ascending: true })
+    .order("last_name", { ascending: true });
 
-    if (error) {
-      console.error(
-        "getProfilesForResourceMovement error:",
-        {
-          message: error.message,
-          details: error.details,
-          hint: error.hint,
-          code: error.code,
-        },
-      );
+  if (error) {
+    console.error("getProfilesForResourceMovement error:", error);
 
-      throw new Error(
-        `Não foi possível carregar os colaboradores: ${error.message}`,
-      );
-    }
-
-    return data ?? [];
-  } catch (error) {
-    console.error(
-      "getProfilesForResourceMovement failed:",
-      error,
+    throw new Error(
+      `Não foi possível carregar os colaboradores: ${error.message}`,
     );
-
-    throw error;
   }
+
+  return data ?? [];
 }

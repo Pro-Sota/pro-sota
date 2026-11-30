@@ -1,19 +1,11 @@
-import { createClient } from "@/app/lib/supabase/client";
-import { Database } from "@/app/lib/supabase/models";
+
+import "server-only";
+
+import { createClient } from "@/app/lib/supabase/server";
+import type { Database } from "@/app/lib/supabase/models";
 
 type Project = Database["public"]["Tables"]["projects"]["Row"];
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
-
-type ProjectMember = {
-  profile_id: string;
-  project_id: string;
-  role_id: number | null;
-};
-
-type ProjectRole = {
-  role_id: number;
-  name: string;
-};
 
 export type ProjectSidebarData = {
   project: Project;
@@ -29,9 +21,9 @@ export type ProjectSidebarData = {
 };
 
 export async function getProjectSidebarData(
-  projectId: string
+  projectId: string,
 ): Promise<ProjectSidebarData | null> {
-  const supabase = createClient();
+  const supabase = await createClient();
 
   /* ------------------------------------------------------------------------ */
   /* Project                                                                  */
@@ -51,11 +43,11 @@ export async function getProjectSidebarData(
       projectId,
       error: projectError
         ? {
-            message: projectError.message,
-            details: projectError.details,
-            hint: projectError.hint,
-            code: projectError.code,
-          }
+          message: projectError.message,
+          details: projectError.details,
+          hint: projectError.hint,
+          code: projectError.code,
+        }
         : null,
     });
 
@@ -63,16 +55,32 @@ export async function getProjectSidebarData(
   }
 
   /* ------------------------------------------------------------------------ */
-  /* Project members                                                          */
+  /* Project members and recent file                                          */
   /* ------------------------------------------------------------------------ */
 
-  const {
-    data: rawMembers,
-    error: membersError,
-  } = await supabase
-    .from("project_members")
-    .select("profile_id, project_id, role_id")
-    .eq("project_id", projectId);
+  const [
+    {
+      data: members,
+      error: membersError,
+    },
+    {
+      data: recentFile,
+      error: fileError,
+    },
+  ] = await Promise.all([
+    supabase
+      .from("project_members")
+      .select("profile_id, project_id, role_id")
+      .eq("project_id", projectId),
+
+    supabase
+      .from("documents")
+      .select("name")
+      .eq("project_id", projectId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
 
   if (membersError) {
     console.error("Failed to fetch project members:", {
@@ -84,115 +92,123 @@ export async function getProjectSidebarData(
         code: membersError.code,
       },
     });
-
-    return {
-      project,
-      members: [],
-      recentFile: null,
-    };
   }
 
-  const members = (rawMembers ?? []) as unknown as ProjectMember[];
+  if (fileError) {
+    console.error("Failed to fetch recent project file:", {
+      projectId,
+      error: {
+        message: fileError.message,
+        details: fileError.details,
+        hint: fileError.hint,
+        code: fileError.code,
+      },
+    });
+  }
+
+  const projectMembers = membersError ? [] : (members ?? []);
 
   /* ------------------------------------------------------------------------ */
-  /* Profiles                                                                 */
+  /* Collect profile and role IDs                                             */
   /* ------------------------------------------------------------------------ */
 
-  const profileIds = Array.from(
-    new Set(
-      members
+  const profileIds = [
+    ...new Set(
+      projectMembers
         .map((member) => member.profile_id)
-        .filter(Boolean)
-    )
-  );
+        .filter((profileId): profileId is string => profileId !== null),
+    ),
+  ];
 
-  let profiles: Profile[] = [];
-
-  if (profileIds.length > 0) {
-    const {
-      data: profileRows,
-      error: profilesError,
-    } = await supabase
-      .from("profiles")
-      .select("*")
-      .in("profile_id", profileIds);
-
-    if (profilesError) {
-      console.error("Failed to fetch project member profiles:", {
-        projectId,
-        error: {
-          message: profilesError.message,
-          details: profilesError.details,
-          hint: profilesError.hint,
-          code: profilesError.code,
-        },
-      });
-    } else {
-      profiles = (profileRows ?? []) as Profile[];
-    }
-  }
-
-  /* ------------------------------------------------------------------------ */
-  /* Project roles                                                            */
-  /* ------------------------------------------------------------------------ */
-
-  const roleIds = Array.from(
-    new Set(
-      members
+  const roleIds = [
+    ...new Set(
+      projectMembers
         .map((member) => member.role_id)
         .filter(
-          (roleId): roleId is number =>
-            typeof roleId === "number"
-        )
-    )
-  );
+          (roleId): roleId is number => roleId !== null,
+        ),
+    ),
+  ];
 
-  let projectRoles: ProjectRole[] = [];
+  /* ------------------------------------------------------------------------ */
+  /* Fetch profiles and project roles                                        */
+  /* ------------------------------------------------------------------------ */
 
-  if (roleIds.length > 0) {
-    const {
-      data: roleRows,
+  const [
+    {
+      data: profiles,
+      error: profilesError,
+    },
+    {
+      data: projectRoles,
       error: rolesError,
-    } = await supabase
-      .from("project_roles")
-      .select("role_id, name")
-      .in("role_id", roleIds);
+    },
+  ] = await Promise.all([
+    profileIds.length > 0
+      ? supabase
+        .from("profiles")
+        .select("*")
+        .in("profile_id", profileIds)
+      : Promise.resolve({
+        data: [],
+        error: null,
+      }),
 
-    if (rolesError) {
-      console.error("Failed to fetch project roles:", {
-        projectId,
-        error: {
-          message: rolesError.message,
-          details: rolesError.details,
-          hint: rolesError.hint,
-          code: rolesError.code,
-        },
-      });
-    } else {
-      projectRoles = (roleRows ?? []) as ProjectRole[];
-    }
+    roleIds.length > 0
+      ? supabase
+        .from("project_roles")
+        .select("role_id, name")
+        .in("role_id", roleIds)
+      : Promise.resolve({
+        data: [],
+        error: null,
+      }),
+  ]);
+
+  if (profilesError) {
+    console.error("Failed to fetch project member profiles:", {
+      projectId,
+      error: {
+        message: profilesError.message,
+        details: profilesError.details,
+        hint: profilesError.hint,
+        code: profilesError.code,
+      },
+    });
+  }
+
+  if (rolesError) {
+    console.error("Failed to fetch project roles:", {
+      projectId,
+      error: {
+        message: rolesError.message,
+        details: rolesError.details,
+        hint: rolesError.hint,
+        code: rolesError.code,
+      },
+    });
   }
 
   /* ------------------------------------------------------------------------ */
   /* Lookup maps                                                              */
   /* ------------------------------------------------------------------------ */
 
-  const profilesById = new Map(
-    profiles.map((profile) => [
+  const profilesById = new Map<string, Profile>(
+    (profiles ?? []).map((profile) => [
       profile.profile_id,
       profile,
-    ])
+    ]),
   );
 
-  const rolesById = new Map(
-    projectRoles.map((role) => [
+  const rolesById = new Map<number, string>(
+    (projectRoles ?? []).map((role) => [
       role.role_id,
       role.name,
-    ])
+    ]),
   );
 
   /* ------------------------------------------------------------------------ */
-  /* Group project memberships by profile                                     */
+  /* Group memberships by profile                                            */
   /* ------------------------------------------------------------------------ */
 
   const membersByProfile = new Map<
@@ -203,25 +219,22 @@ export async function getProjectSidebarData(
     }
   >();
 
-  for (const member of members) {
+  for (const member of projectMembers) {
+    if (!member.profile_id) continue;
+
     const profile = profilesById.get(member.profile_id);
 
-    if (!profile) {
-      continue;
-    }
-
-    const existing = membersByProfile.get(member.profile_id);
+    if (!profile) continue;
 
     const roleName =
       member.role_id !== null
         ? rolesById.get(member.role_id) ?? null
         : null;
 
+    const existing = membersByProfile.get(member.profile_id);
+
     if (existing) {
-      if (
-        roleName &&
-        !existing.roles.includes(roleName)
-      ) {
+      if (roleName && !existing.roles.includes(roleName)) {
         existing.roles.push(roleName);
       }
 
@@ -239,56 +252,24 @@ export async function getProjectSidebarData(
   /* ------------------------------------------------------------------------ */
 
   const sidebarMembers = Array.from(
-    membersByProfile.values()
-  ).map(({ profile, roles }) => ({
-    profile,
-
-    role:
-      roles.length > 0
-        ? roles.join(" • ")
-        : null,
-  }));
+    membersByProfile.values(),
+    ({ profile, roles }) => ({
+      profile,
+      role: roles.length > 0 ? roles.join(" • ") : null,
+    }),
+  );
 
   /* ------------------------------------------------------------------------ */
-  /* Recent file                                                              */
-  /* ------------------------------------------------------------------------ */
-
-  const {
-    data: recentFile,
-    error: fileError,
-  } = await supabase
-    .from("documents")
-    .select("name")
-    .eq("project_id", projectId)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (fileError) {
-    console.error("Failed to fetch recent project file:", {
-      projectId,
-      error: {
-        message: fileError.message,
-        details: fileError.details,
-        hint: fileError.hint,
-        code: fileError.code,
-      },
-    });
-  }
-
-  /* ------------------------------------------------------------------------ */
-  /* Return                                                                  */
+  /* Return                                                                   */
   /* ------------------------------------------------------------------------ */
 
   return {
     project,
-
     members: sidebarMembers,
-
     recentFile: recentFile
       ? {
-          name: recentFile.name,
-        }
+        name: recentFile.name,
+      }
       : null,
   };
 }

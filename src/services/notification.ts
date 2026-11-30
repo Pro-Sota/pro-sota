@@ -1,6 +1,7 @@
 
+import "server-only";
+
 import { createClient } from "@/app/lib/supabase/server";
-import { cookies } from "next/headers";
 
 export type NotificationType =
   | "revision"
@@ -25,23 +26,27 @@ export type NotificationItem = {
   action_url: string | null;
 };
 
-type Row = {
-  notification_id: string;
-  type: NotificationType;
-  title: string;
-  description: string;
-  action_url: string | null;
-  is_read: boolean;
-  created_at: string;
-  projects:
-    | { title: string | null }
-    | { title: string | null }[]
-    | null;
-};
+const NOTIFICATION_TYPES: readonly NotificationType[] = [
+  "revision",
+  "deadline",
+  "approval",
+  "document",
+  "task",
+  "project",
+  "message",
+  "mention",
+  "system",
+];
 
-const rtf = new Intl.RelativeTimeFormat("pt-PT", {
+const relativeTimeFormatter = new Intl.RelativeTimeFormat("pt-PT", {
   numeric: "auto",
 });
+
+function normalizeNotificationType(value: string): NotificationType {
+  return NOTIFICATION_TYPES.includes(value as NotificationType)
+    ? (value as NotificationType)
+    : "system";
+}
 
 function formatRelativeTime(iso: string): string {
   const date = new Date(iso);
@@ -51,39 +56,44 @@ function formatRelativeTime(iso: string): string {
   }
 
   const diffSeconds = Math.round(
-    (date.getTime() - Date.now()) / 1000
+    (date.getTime() - Date.now()) / 1000,
   );
 
   const abs = Math.abs(diffSeconds);
 
   if (abs < 60) return "agora mesmo";
+
   if (abs < 3600) {
-    return rtf.format(Math.round(diffSeconds / 60), "minute");
+    return relativeTimeFormatter.format(
+      Math.round(diffSeconds / 60),
+      "minute",
+    );
   }
+
   if (abs < 86400) {
-    return rtf.format(Math.round(diffSeconds / 3600), "hour");
+    return relativeTimeFormatter.format(
+      Math.round(diffSeconds / 3600),
+      "hour",
+    );
   }
+
   if (abs < 2592000) {
-    return rtf.format(Math.round(diffSeconds / 86400), "day");
+    return relativeTimeFormatter.format(
+      Math.round(diffSeconds / 86400),
+      "day",
+    );
   }
 
   return date.toLocaleDateString("pt-PT", {
+    timeZone: "Africa/Luanda",
     day: "2-digit",
     month: "short",
     year: "numeric",
   });
 }
 
-function projectName(projects: Row["projects"]): string {
-  const project = Array.isArray(projects)
-    ? projects[0]
-    : projects;
-
-  return project?.title ?? "";
-}
-
 export async function getNotifications(
-  limit = 100
+  limit = 100,
 ): Promise<NotificationItem[]> {
   const supabase = await createClient();
 
@@ -92,11 +102,15 @@ export async function getNotifications(
     error: authError,
   } = await supabase.auth.getUser();
 
-  if (authError || !user) return [];
+  if (authError || !user) {
+    return [];
+  }
 
   const safeLimit = Number.isFinite(limit)
     ? Math.min(100, Math.max(1, Math.floor(limit)))
     : 100;
+
+  const now = new Date().toISOString();
 
   const { data, error } = await supabase
     .from("notifications")
@@ -113,9 +127,7 @@ export async function getNotifications(
       )
     `)
     .eq("recipient_id", user.id)
-    .or(
-      `expires_at.is.null,expires_at.gt.${new Date().toISOString()}`
-    )
+    .or(`expires_at.is.null,expires_at.gt.${now}`)
     .order("created_at", { ascending: false })
     .limit(safeLimit);
 
@@ -130,15 +142,23 @@ export async function getNotifications(
     return [];
   }
 
-  return ((data ?? []) as unknown as Row[]).map((row) => ({
-    id: row.notification_id,
-    type: row.type,
-    title: row.title,
-    project: projectName(row.projects),
-    description: row.description,
-    time: formatRelativeTime(row.created_at),
-    unread: !row.is_read,
-    created_at: row.created_at,
-    action_url: row.action_url,
-  }));
+  return (data ?? []).map((row) => {
+    const project = Array.isArray(row.projects)
+      ? row.projects[0]
+      : row.projects;
+
+    const createdAt = row.created_at ?? "";
+
+    return {
+      id: row.notification_id,
+      type: normalizeNotificationType(row.type),
+      title: row.title,
+      project: project?.title ?? "",
+      description: row.description ?? "",
+      time: createdAt ? formatRelativeTime(createdAt) : "",
+      unread: !row.is_read,
+      created_at: createdAt,
+      action_url: row.action_url,
+    };
+  });
 }

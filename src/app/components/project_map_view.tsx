@@ -36,7 +36,7 @@ const FIELDS = {
 } as const;
 
 const defaultHref = (project: Project) =>
-  `/management/projects/${(project as unknown as { project_id: string | number }).project_id}`;
+  `/management/projects/${(project as { project_id: string | number }).project_id}`;
 
 function parseCoord(value: unknown, min: number, max: number): number | null {
   if (value == null || value === "") return null;
@@ -45,7 +45,7 @@ function parseCoord(value: unknown, min: number, max: number): number | null {
 }
 
 function pick(project: Project, keys: readonly string[]): unknown {
-  const record = project as unknown as Record<string, unknown>;
+  const record = project as Record<string, unknown>;
   for (const key of keys) {
     const v = record[key];
     if (v != null && String(v).trim() !== "") return v;

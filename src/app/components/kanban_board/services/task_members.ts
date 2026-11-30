@@ -286,7 +286,7 @@ async function loadTaskMembers(
   }
 
   return (data ?? []).map((row) =>
-    mapMember(row as unknown as MemberRow),
+    mapMember(row as MemberRow),
   );
 }
 
