@@ -10,8 +10,33 @@ import CalendarPageInit from "./calendar";
 
 const TIME_ZONE = "Africa/Luanda";
 
+function validateDateOnly(date: string) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+
+    if (!match) {
+        return false;
+    }
+
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+
+    const value = new Date(Date.UTC(year, month - 1, day));
+
+    return (
+        value.getUTCFullYear() === year &&
+        value.getUTCMonth() === month - 1 &&
+        value.getUTCDate() === day
+    );
+}
+
 function formatDate(date: string) {
+    // SQL DATE: preserve the calendar date without timezone conversion.
     if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        if (!validateDateOnly(date)) {
+            throw new Error(`Invalid calendar date: ${date}`);
+        }
+
         return date;
     }
 
@@ -50,7 +75,7 @@ function formatTime(date: string) {
         timeZone: TIME_ZONE,
         hour: "2-digit",
         minute: "2-digit",
-        hour12: false,
+        hourCycle: "h23",
     }).format(value);
 }
 
@@ -63,17 +88,21 @@ export default async function CalendarPage() {
             requireUser(),
         ]);
 
-    // Existing calendar events: meetings, visits, deadlines,
-    // and any project/task events already generated in calendar_events.
     const events = dbEvents.map((event) => {
         const date = formatDate(event.start_at);
 
-        const isTaskEvent = Boolean(event.task_id && event.task);
+        const isTaskEvent = Boolean(
+            event.task_id && event.task
+        );
 
-        const isProjectEvent =
-            Boolean(event.project_id && event.project) &&
-            (event.event_type === "project" ||
-                event.event_type === "deadline");
+        const isProjectEvent = Boolean(
+            event.project_id &&
+            event.project &&
+            (
+                event.event_type === "project" ||
+                event.event_type === "deadline"
+            )
+        );
 
         let startDate = date;
         let endDate = date;
@@ -109,7 +138,7 @@ export default async function CalendarPage() {
 
             type: event.event_type,
 
-            project: event.project?.project_name ?? undefined,
+            project: event.project?.title ?? undefined,
             projectId:
                 event.project?.project_id ??
                 event.project_id ??
@@ -139,16 +168,15 @@ export default async function CalendarPage() {
         };
     });
 
-    // Independent project/task/submission ranges.
-    // Normalize dates before passing them to the client.
     const normalizedRangeEvents = rangeEvents.map((event) => {
         const startDate = formatDate(event.startDate);
+        const endDate = formatDate(event.endDate);
 
         return {
             ...event,
             date: startDate,
             startDate,
-            endDate: formatDate(event.endDate),
+            endDate,
         };
     });
 

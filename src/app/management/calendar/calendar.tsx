@@ -3,13 +3,14 @@
 
 import { CalendarDays, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 
 import ViewEventModal, {
   type CalendarEventDetails,
-} from "./view_event_modal";
+} from "./components/view_event_modal";
 
 import CalendarFilters from "./components/calendar_filters";
-import CalendarGrid from "./components/calendar_grid";
+import MonthView from "./components/month_view";
 import CalendarStats from "./components/calendar_stats";
 import CalendarToolbar from "./components/calendar_toolbar";
 import SelectedDayAgenda from "./components/selected_day_agenda";
@@ -23,8 +24,10 @@ import type { CalendarEvent } from "./types";
 import CreateMeetingModal from "@/app/management/calendar/components/create_meeting_modal";
 import EditMeetingModal, {
   type EditableCalendarEvent,
-} from "./edit_event_modal";
+} from "./components/edit_event_modal";
 import type { SelectedAttendee } from "./components/calendar_event_form";
+import CalendarWeekView from "./components/week_view";
+import CalendarDayView from "./components/day_view";
 
 /* -------------------------------------------------------------------------- */
 /* Types                                                                      */
@@ -34,6 +37,10 @@ type CalendarEventWithCreator = CalendarEvent & {
   created_by?: string | null;
   event_id?: string;
   participant_ids?: string[];
+  status?: "scheduled" | "cancelled";
+  cancelled_at?: string | null;
+  cancelled_by?: string | null;
+  cancellation_reason?: string | null;
 };
 
 type CalendarPageInitProps = Parameters<typeof useCalendar>[0] &
@@ -49,16 +56,71 @@ type CalendarPageInitProps = Parameters<typeof useCalendar>[0] &
     } | null;
   };
 
-const RANGE_SOURCES = ["project", "task", "submission"];
-
 /* -------------------------------------------------------------------------- */
-/* Helpers                                                                    */
+/* Event helpers                                                              */
 /* -------------------------------------------------------------------------- */
 
 function getSource(event: CalendarEvent) {
   return event.source || event.type;
 }
 
+/**
+ * Generated events are records from other modules.
+ * They should navigate to their respective detail pages,
+ * rather than opening the calendar event modal.
+ *
+ * Provisional routes:
+ * - Project:    /management/projects/[projectId]
+ * - Task:       /management/tasks/[taskId]
+ * - Submission:/management/submissions/[submissionId]
+ */
+function getGeneratedEventRoute(event: CalendarEvent): string | null {
+  const source = getSource(event);
+
+  switch (source) {
+    case "project": {
+      const projectId =
+        event.projectId ||
+        event.sourceId ||
+        event.id;
+
+      return projectId
+        ? `/management/projects/${encodeURIComponent(projectId)}`
+        : null;
+    }
+
+    case "task": {
+      const taskId =
+        event.taskId ||
+        event.sourceId ||
+        event.id;
+
+      return taskId
+        ? `/management/tasks/${encodeURIComponent(taskId)}`
+        : null;
+    }
+
+    case "submission": {
+      const submissionId =
+        event.submissionId ||
+        event.sourceId ||
+        event.id;
+
+      return submissionId
+        ? `/management/submissions/${encodeURIComponent(submissionId)}`
+        : null;
+    }
+
+    default:
+      return null;
+  }
+}
+
+/**
+ * Converts a calendar event into the structure expected by ViewEventModal.
+ * This function must only be used for actual calendar events,
+ * not generated project, task or submission records.
+ */
 function toEventDetails(
   event: CalendarEvent,
 ): CalendarEventDetails {
@@ -89,8 +151,12 @@ function toEventDetails(
     end_at: endAt,
     location: event.location ?? null,
     description: event.description ?? null,
-    all_day: !event.time,
+    all_day: event.all_day ?? !event.time,
     participant_ids: source.participant_ids ?? [],
+    status: source.status ?? "scheduled",
+    cancelled_at: source.cancelled_at ?? null,
+    cancelled_by: source.cancelled_by ?? null,
+    cancellation_reason: source.cancellation_reason ?? null,
   };
 }
 
@@ -121,6 +187,8 @@ export default function CalendarPageInit({
   suppliers,
   userInfo,
 }: CalendarPageInitProps) {
+  const router = useRouter();
+
   const calendar = useCalendar({
     events,
     rangeEvents,
@@ -137,30 +205,6 @@ export default function CalendarPageInit({
 
   const [isEditEventOpen, setIsEditEventOpen] =
     useState(false);
-
-  /* ---------------------------------------------------------------------- */
-  /* Gantt range events                                                     */
-  /* ---------------------------------------------------------------------- */
-
-  const visibleRangeEvents = useMemo(() => {
-    const unique = new Map<string, CalendarEvent>();
-
-    // Include range events already present in the normal calendar data.
-    for (const event of calendar.filteredEvents) {
-      if (RANGE_SOURCES.includes(getSource(event))) {
-        unique.set(event.id, event);
-      }
-    }
-
-    // Include independently fetched projects, tasks and submissions.
-    for (const event of rangeEvents) {
-      if (RANGE_SOURCES.includes(getSource(event))) {
-        unique.set(event.id, event);
-      }
-    }
-
-    return [...unique.values()];
-  }, [calendar.filteredEvents, rangeEvents]);
 
   /* ---------------------------------------------------------------------- */
   /* Derived data for the edit modal                                        */
@@ -220,7 +264,18 @@ export default function CalendarPageInit({
     setSelectedEvent(null);
   }
 
+  /**
+   * Generated records navigate to their own modules.
+   * Actual calendar events open the calendar event details modal.
+   */
   function handleSelectEvent(event: CalendarEvent) {
+    const generatedRoute = getGeneratedEventRoute(event);
+
+    if (generatedRoute) {
+      router.push(generatedRoute);
+      return;
+    }
+
     setSelectedEvent(toEventDetails(event));
     setIsEditEventOpen(false);
     setIsViewEventOpen(true);
@@ -232,16 +287,34 @@ export default function CalendarPageInit({
     setIsEditEventOpen(true);
   }
 
+  const handleSelectDate = (date: string) => {
+    calendar.setSelectedDate(date);
+  };
+
   /* ---------------------------------------------------------------------- */
   /* Current user                                                           */
   /* ---------------------------------------------------------------------- */
 
   const currentUserId = userInfo?.user?.id ?? null;
 
-  const currentUserRoleId =
-    userInfo?.userRole == null
-      ? null
-      : String(userInfo.userRole);
+  /**
+   * ViewEventModal currently recognizes "admin".
+   * The application also identifies administrators with role_id = 1.
+   * Normalize both representations so the modal receives "admin".
+   */
+  const currentUserRoleId = (() => {
+    const role = userInfo?.userRole;
+
+    if (role == null) return null;
+
+    const normalizedRole = String(role).trim().toLowerCase();
+
+    if (normalizedRole === "1" || normalizedRole === "admin") {
+      return "admin";
+    }
+
+    return normalizedRole;
+  })();
 
   /* ---------------------------------------------------------------------- */
   /* Render                                                                 */
@@ -289,11 +362,13 @@ export default function CalendarPageInit({
           <section className="flex w-full min-w-0 flex-col overflow-hidden rounded-xl border border-neutral-200/80 bg-white sm:rounded-2xl">
             <div className="min-w-0 border-b border-neutral-200/80 px-2 py-2.5 sm:px-5 sm:py-4 lg:px-6 lg:py-5">
               <CalendarToolbar
-                monthLabel={calendar.monthLabel}
+                periodLabel={calendar.periodLabel}
+                view={calendar.view}
                 search={calendar.search}
                 onSearchChange={calendar.setSearch}
-                onPreviousMonth={() => calendar.changeMonth(-1)}
-                onNextMonth={() => calendar.changeMonth(1)}
+                onViewChange={calendar.setView}
+                onPreviousPeriod={calendar.previousPeriod}
+                onNextPeriod={calendar.nextPeriod}
                 onToday={calendar.goToday}
               />
             </div>
@@ -306,16 +381,36 @@ export default function CalendarPageInit({
             </div>
 
             <div className="w-full min-w-0 p-1 sm:p-4 lg:p-6">
-              <CalendarGrid
-                calendarDays={calendar.calendarDays}
-                currentDate={calendar.currentDate}
-                todayKey={calendar.todayKey}
-                selectedDate={calendar.selectedDate}
-                eventsByDate={calendar.eventsByDate}
-                rangeEvents={visibleRangeEvents}
-                onSelectDate={calendar.setSelectedDate}
-                onSelectEvent={handleSelectEvent}
-              />
+              {calendar.view === "month" && (
+                <MonthView
+                  calendarDays={calendar.calendarDays}
+                  currentDate={calendar.currentDate}
+                  todayKey={calendar.todayKey}
+                  selectedDate={calendar.selectedDate}
+                  eventsByDate={calendar.eventsByDate}
+                  onSelectDate={calendar.setSelectedDate}
+                  onSelectEvent={handleSelectEvent}
+                />
+              )}
+
+              {calendar.view === "week" && (
+                <CalendarWeekView
+                  dates={calendar.visibleDates}
+                  eventsByDate={calendar.eventsByDate}
+                  selectedDate={calendar.selectedDate}
+                  onSelectDate={handleSelectDate}
+                  onSelectEvent={handleSelectEvent}
+                />
+              )}
+              {calendar.view === "day" && (
+                <CalendarDayView
+                  date={calendar.selectedDate
+                    ? new Date(`${calendar.selectedDate}T12:00:00`)
+                    : calendar.currentDate}
+                  eventsByDate={calendar.eventsByDate}
+                  onSelectEvent={handleSelectEvent}
+                />
+              )}
             </div>
           </section>
 

@@ -18,7 +18,7 @@ export default async function ProjectLayout({
       <nav className="z-20 flex shrink-0 items-center justify-between border-b border-gray-200 bg-white px-4 py-2">
         <Link
           href="/management/projects"
-          className="flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-100 hover:text-black"
+          className="flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-100 hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#002950]"
         >
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           <span>Projectos</span>
@@ -31,7 +31,7 @@ export default async function ProjectLayout({
           <ProjectNavbar projectId={projectId} />
         </div>
 
-        <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-[#F7F7F5]">
+        <main className="min-h-0 min-w-0 flex-1 overflow-hidden bg-[#F7F7F5]">
           {children}
         </main>
       </div>

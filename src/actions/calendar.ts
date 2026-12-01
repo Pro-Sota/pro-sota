@@ -728,3 +728,146 @@ export async function deleteCalendarEventAction(
         };
     }
 }
+
+
+
+/* -------------------------------------------------------------------------- */
+/* Cancel meeting                                                             */
+/* -------------------------------------------------------------------------- */
+
+export async function cancelCalendarMeetingAction(
+    eventId: string,
+    reason?: string | null,
+): Promise<ActionResult> {
+    try {
+        if (typeof eventId !== "string" || !eventId.trim()) {
+            return {
+                success: false,
+                error: "Reunião inválida.",
+            };
+        }
+
+        const normalizedEventId = eventId.trim();
+        const normalizedReason = normalizeOptionalText(reason);
+
+        if (normalizedReason && normalizedReason.length > 1000) {
+            return {
+                success: false,
+                error: "O motivo do cancelamento não pode exceder 1000 caracteres.",
+            };
+        }
+
+        const supabase = await getSupabase();
+
+        const {
+            data: { user },
+            error: authError,
+        } = await supabase.auth.getUser();
+
+        if (authError || !user) {
+            return {
+                success: false,
+                error: "Tem de iniciar sessão para cancelar uma reunião.",
+            };
+        }
+
+        const { data: profile, error: profileError } = await supabase
+            .from("profiles")
+            .select("profile_id, role_id")
+            .eq("profile_id", user.id)
+            .maybeSingle();
+
+        if (profileError || !profile) {
+            return {
+                success: false,
+                error: "Não foi possível validar as suas permissões.",
+            };
+        }
+
+        const { data: event, error: eventError } = await supabase
+            .from("calendar_events")
+            .select("event_id, created_by, event_type, status")
+            .eq("event_id", normalizedEventId)
+            .maybeSingle();
+
+        if (eventError || !event) {
+            return {
+                success: false,
+                error: "A reunião não foi encontrada.",
+            };
+        }
+
+        if (event.event_type !== "meeting") {
+            return {
+                success: false,
+                error: "Só é possível cancelar reuniões através desta opção.",
+            };
+        }
+
+        const isAdmin = String(profile.role_id) === "1";
+        const isCreator = event.created_by === profile.profile_id;
+
+        if (!isAdmin && !isCreator) {
+            return {
+                success: false,
+                error: "Não tem autorização para cancelar esta reunião.",
+            };
+        }
+
+        if (event.status !== "scheduled") {
+            return {
+                success: false,
+                error: "Esta reunião já não está agendada.",
+            };
+        }
+
+        const { data: updatedEvent, error: updateError } = await supabase
+            .from("calendar_events")
+            .update({
+                status: "cancelled",
+                cancelled_at: new Date().toISOString(),
+                cancelled_by: profile.profile_id,
+                cancellation_reason: normalizedReason,
+                updated_at: new Date().toISOString(),
+            })
+            .eq("event_id", normalizedEventId)
+            .eq("status", "scheduled")
+            .select("event_id")
+            .maybeSingle();
+
+        if (updateError) {
+            console.error("Erro ao cancelar reunião:", updateError);
+
+            return {
+                success: false,
+                error: "Não foi possível cancelar a reunião. Tente novamente.",
+            };
+        }
+
+        if (!updatedEvent) {
+            return {
+                success: false,
+                error: "A reunião já foi cancelada ou deixou de estar disponível.",
+            };
+        }
+
+        revalidateCalendar();
+
+        return {
+            success: true,
+            error: null,
+            eventId: normalizedEventId,
+        };
+    } catch (error) {
+        console.error("Erro ao cancelar reunião:", error);
+
+        return {
+            success: false,
+            error:
+                error instanceof Error
+                    ? error.message
+                    : "Não foi possível cancelar a reunião. Tente novamente.",
+        };
+    }
+}
+

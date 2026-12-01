@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -75,26 +76,19 @@ function getFolderPath(
   let current: Folder | undefined = folder;
 
   while (current) {
-    if (visited.has(current.folder_id)) {
-      break;
-    }
+    if (visited.has(current.folder_id)) break;
 
     visited.add(current.folder_id);
     path.unshift(current);
 
-    if (!current.parent_id) {
-      break;
-    }
+    if (!current.parent_id) break;
 
     current = folders.find(
       (item) => item.folder_id === current?.parent_id,
     );
   }
 
-  return path
-    .map(getFolderSlug)
-    .filter(Boolean)
-    .join("/");
+  return path.map(getFolderSlug).filter(Boolean).join("/");
 }
 
 function EmptyState({
@@ -282,6 +276,7 @@ export default function DocumentInit({
     [folder],
   );
 
+  // Lock background scrolling when the mobile sidebar is open.
   useEffect(() => {
     document.body.style.overflow = sidebarOpen ? "hidden" : "";
 
@@ -289,10 +284,6 @@ export default function DocumentInit({
       document.body.style.overflow = "";
     };
   }, [sidebarOpen]);
-
-  const closeSidebar = useCallback(() => {
-    setSidebarOpen(false);
-  }, []);
 
   const isAllFiles =
     normalizedFolder.length === 0 ||
@@ -347,6 +338,7 @@ export default function DocumentInit({
           const aDate = a.updated_at
             ? new Date(a.updated_at).getTime()
             : 0;
+
           const bDate = b.updated_at
             ? new Date(b.updated_at).getTime()
             : 0;
@@ -369,6 +361,7 @@ export default function DocumentInit({
 
     const result: Folder[] = [];
     const visited = new Set<string>();
+
     let current: Folder | undefined = currentFolder;
 
     while (current && !visited.has(current.folder_id)) {
@@ -392,7 +385,8 @@ export default function DocumentInit({
       : currentFolder?.name ?? "Documentos";
 
   const isEmpty =
-    filteredFolders.length === 0 && filteredDocuments.length === 0;
+    filteredFolders.length === 0 &&
+    filteredDocuments.length === 0;
 
   const emptyStateType = isRecents
     ? "recents"
@@ -407,15 +401,18 @@ export default function DocumentInit({
   }, [router]);
 
   return (
-    <div className="flex h-full min-h-0 w-full overflow-hidden">
-      <aside className="hidden h-full min-h-0 shrink-0 flex-col overflow-y-auto border-r border-gray-200 bg-white lg:flex">
+    <div className="flex h-[calc(100dvh-var(--project-navbar-height,0px))] w-full overflow-hidden bg-white">
+
+      {/* DESKTOP SIDEBAR */}
+      <div className="hidden h-full w-64 shrink-0 lg:block">
         <DocumentSidebar
           projectId={projectId}
           view={view}
           folders={folders}
         />
-      </aside>
+      </div>
 
+      {/* MOBILE SIDEBAR */}
       {sidebarOpen && (
         <MobileView
           projectId={projectId}
@@ -425,19 +422,14 @@ export default function DocumentInit({
         />
       )}
 
-      <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="z-30 shrink-0 border-b border-gray-200 bg-white">
-          <div className="flex min-h-14 items-center gap-3 px-3 sm:px-4">
-            <button
-              type="button"
-              onClick={() => setSidebarOpen(true)}
-              aria-label="Abrir pastas"
-              aria-expanded={sidebarOpen}
-              className="shrink-0 rounded-lg p-2 text-[#002950] transition-colors hover:bg-[#BD9655]/10 lg:hidden"
-            >
-              <Menu className="h-4 w-4" />
-            </button>
+      {/* MAIN DOCUMENT AREA */}
+      <main className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
 
+        {/* HEADER */}
+        <header className="z-20 shrink-0 border-b border-gray-200 bg-white">
+          <div className="flex min-h-14 flex-wrap items-center justify-between gap-3 px-3 py-2 sm:px-4 lg:flex-nowrap">
+
+            {/* Breadcrumb */}
             <div className="min-w-0 flex-1">
               <DocumentBreadcrumb
                 projectId={projectId}
@@ -449,7 +441,8 @@ export default function DocumentInit({
               />
             </div>
 
-            <div className="shrink-0">
+            {/* Toolbar */}
+            <div className="min-w-0 max-w-full shrink-0">
               <DocumentToolbar
                 folders={folders}
                 view={view}
@@ -460,8 +453,11 @@ export default function DocumentInit({
           </div>
         </header>
 
-        <section className="min-h-0 flex-1 overflow-y-auto">
+        {/* ONLY THE DOCUMENT CONTENT SCROLLS */}
+        <section className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
           <div className="w-full px-3 py-4 sm:px-5 sm:py-5 lg:px-6 lg:py-6">
+
+            {/* PAGE TITLE */}
             <div className="mb-5">
               <h2 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">
                 {pageTitle}
@@ -478,6 +474,7 @@ export default function DocumentInit({
               </p>
             </div>
 
+            {/* INVALID FOLDER */}
             {isInvalidFolder ? (
               <div className="rounded-xl border border-gray-200 bg-white">
                 <div className="flex min-h-[360px] flex-col items-center justify-center px-6 text-center">
@@ -494,10 +491,12 @@ export default function DocumentInit({
 
                   <button
                     type="button"
-                    onClick={() => router.push(
-                      `/management/projects/${projectId}/documents?view=${view}`,
-                    )}
-                    className="mt-5 rounded-md bg-[#002950] px-4 py-2 text-sm font-medium text-white hover:bg-[#002950]/90"
+                    onClick={() =>
+                      router.push(
+                        `/management/projects/${projectId}/documents?view=${view}`,
+                      )
+                    }
+                    className="mt-5 rounded-md bg-[#002950] px-4 py-2 text-sm font-medium text-white hover:bg-[#002950]/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#002950] focus-visible:ring-offset-2"
                   >
                     Voltar aos documentos
                   </button>

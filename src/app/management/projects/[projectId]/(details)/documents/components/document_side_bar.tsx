@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useMemo } from "react";
@@ -24,6 +25,10 @@ function createSlug(value: string): string {
     .trim()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
+}
+
+function normalizePath(value: string) {
+  return value.split("?")[0].replace(/\/+$/, "") || "/";
 }
 
 export default function DocumentSidebar({
@@ -95,10 +100,6 @@ export default function DocumentSidebar({
     [basePath, view],
   );
 
-  function normalizePath(value: string) {
-    return value.split("?")[0].replace(/\/+$/, "") || "/";
-  }
-
   const currentPath = normalizePath(pathname);
 
   function isActive(href: string) {
@@ -117,7 +118,7 @@ export default function DocumentSidebar({
   function linkClass(href: string) {
     return [
       "flex w-full items-center rounded-md px-2 py-2 text-sm transition-colors",
-      "focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400",
+      "focus:outline-none focus-visible:ring-2 focus-visible:ring-[#002950]",
       isActive(href)
         ? "bg-[#BD9655] text-[#002950]"
         : "text-gray-700 hover:bg-gray-100",
@@ -129,13 +130,14 @@ export default function DocumentSidebar({
   }
 
   return (
-    <aside className="flex h-full w-64 shrink-0 flex-col border-r border-gray-200 bg-white">
+    <aside className="flex h-full min-h-0 w-full flex-col border-r border-gray-200 bg-white lg:w-64 lg:shrink-0">
+      {/* Main navigation */}
       <nav className="flex min-h-0 flex-1 flex-col px-4 py-3">
-        <p className="mb-2 px-2 text-xs font-semibold uppercase tracking-wide text-gray-400">
+        <p className="mb-2 shrink-0 px-2 text-xs font-semibold uppercase tracking-wide text-gray-400">
           Documentos
         </p>
 
-        <ul className="space-y-1">
+        <ul className="shrink-0 space-y-1">
           {menuItems.map(({ id, name, href, icon: Icon }) => (
             <li key={id}>
               <button
@@ -154,13 +156,14 @@ export default function DocumentSidebar({
           ))}
         </ul>
 
-        <div className="my-4 border-t border-gray-200" />
+        <div className="my-4 shrink-0 border-t border-gray-200" />
 
-        <p className="mb-2 px-2 text-xs font-semibold uppercase tracking-wide text-gray-400">
+        <p className="mb-2 shrink-0 px-2 text-xs font-semibold uppercase tracking-wide text-gray-400">
           Pastas do projecto
         </p>
 
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        {/* Folder navigation fills the remaining space */}
+        <div className="min-h-0 flex-1">
           {folderItems.length > 0 ? (
             <ul className="space-y-1">
               {folderItems.map((item) => (
@@ -181,27 +184,26 @@ export default function DocumentSidebar({
         </div>
       </nav>
 
-      <div className="shrink-0 px-4">
-        <div className="border-t border-gray-200 py-3">
-          <ul className="space-y-1">
-            {bottomItems.map(({ id, name, href, icon: Icon }) => (
-              <li key={id}>
-                <button
-                  type="button"
-                  onClick={() => navigate(href)}
-                  className={linkClass(href)}
-                  aria-current={isActive(href) ? "page" : undefined}
-                >
-                  <Icon
-                    className="mr-2 h-4 w-4 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <span className="truncate">{name}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
+      {/* Archive remains at the bottom */}
+      <div className="shrink-0 border-t border-gray-200 bg-white px-4 py-3">
+        <ul className="space-y-1">
+          {bottomItems.map(({ id, name, href, icon: Icon }) => (
+            <li key={id}>
+              <button
+                type="button"
+                onClick={() => navigate(href)}
+                className={linkClass(href)}
+                aria-current={isActive(href) ? "page" : undefined}
+              >
+                <Icon
+                  className="mr-2 h-4 w-4 shrink-0"
+                  aria-hidden="true"
+                />
+                <span className="truncate">{name}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
       </div>
     </aside>
   );

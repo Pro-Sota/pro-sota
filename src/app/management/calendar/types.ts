@@ -1,3 +1,4 @@
+
 export type EventType =
   | "meeting"
   | "site_visit"
@@ -7,45 +8,67 @@ export type EventType =
   | "project";
 
 export type CalendarEvent = {
-    id: string;
-    event_id?: string;
-    title: string;
+  /** Unique calendar event identifier. */
+  id: string;
 
-    date: string;
-    startDate?: string;
-    endDate?: string;
+  /** Original database event identifier, when applicable. */
+  event_id?: string;
 
-    time?: string;
-    type: EventType;
+  title: string;
 
-    project?: string;
-    projectId?: string;
+  /** Primary calendar date, formatted as YYYY-MM-DD. */
+  date: string;
 
-    task?: string;
-    taskId?: string;
+  /** Optional date range, formatted as YYYY-MM-DD. */
+  startDate?: string;
+  endDate?: string;
 
-    submission?: string;
-    submissionId?: string;
+  /** Calendar event lifecycle status. */
+  status?: "scheduled" | "cancelled";
 
-    client?: string;
-    clientId?: string;
+  /** Cancellation metadata, when applicable. */
+  cancelled_at?: string | null;
+  cancelled_by?: string | null;
+  cancellation_reason?: string | null;
 
-    location?: string;
-    description?: string;
+  /** Display time, formatted as HH:mm. */
+  time?: string;
 
-    source: EventType;
-    sourceId?: string;
+  type: EventType;
 
-    isGeneratedDeadline?: boolean;
+  /** Related entity information. */
+  project?: string;
+  projectId?: string;
 
-    start_at?: string;
-    end_at?: string;
-    all_day?: boolean;
+  task?: string;
+  taskId?: string;
 
-    lead_id?: string | null;
-    created_by?: string | null;
+  submission?: string;
+  submissionId?: string;
 
-    participant_ids?: string[];
-    client_ids?: string[];
-    supplier_ids?: string[];
+  client?: string;
+  clientId?: string;
+
+  location?: string;
+  description?: string;
+
+  /** Origin of the event in the application. */
+  source: EventType;
+  sourceId?: string;
+
+  /** Indicates a deadline generated from another record. */
+  isGeneratedDeadline?: boolean;
+
+  /** Original date-time values from the database. */
+  start_at?: string;
+  end_at?: string;
+
+  all_day?: boolean;
+
+  created_by?: string | null;
+
+  /** Associated participants. */
+  participant_ids?: string[];
+  client_ids?: string[];
+  supplier_ids?: string[];
 };

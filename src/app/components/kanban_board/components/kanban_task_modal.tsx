@@ -150,18 +150,14 @@ export default function TaskModal({
     const input: UpdateTaskInput = {
       title: trimmedTitle,
       description: trimmedDescription || null,
-      completed: isPersonalTask
-        ? completed
-        : Boolean(task.completed),
       priority,
       startDate: startDate || null,
       dueDate: dueDate || null,
+
+      ...(isPersonalTask ? { completed } : {}),
+
       ...(canManageMembers
-        ? {
-            memberIds: members.map(
-              (member) => member.profileId,
-            ),
-          }
+        ? { memberIds: members.map((member) => member.profileId) }
         : {}),
     };
 
@@ -208,11 +204,10 @@ export default function TaskModal({
                     : "Marcar tarefa como concluída"
                 }
                 disabled={isSaving}
-                className={`mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                  completed
+                className={`mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 transition disabled:cursor-not-allowed disabled:opacity-50 ${completed
                     ? "border-emerald-500 bg-emerald-500 text-white"
                     : "border-gray-300 bg-white text-transparent hover:border-emerald-400"
-                }`}
+                  }`}
               >
                 <Check name="check" size="sm" />
               </button>
@@ -235,11 +230,10 @@ export default function TaskModal({
                   }
                 }}
                 disabled={isSaving}
-                className={`w-full bg-transparent text-xl font-semibold tracking-tight outline-none ${
-                  isConcluded
+                className={`w-full bg-transparent text-xl font-semibold tracking-tight outline-none ${isConcluded
                     ? "text-gray-400 line-through"
                     : "text-gray-900"
-                }`}
+                  }`}
               />
 
               <div className="mt-1.5 flex items-center gap-2">
@@ -313,18 +307,16 @@ export default function TaskModal({
                       : "Marcar como concluída"
                   }
                   disabled={isSaving}
-                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                    completed
+                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${completed
                       ? "bg-emerald-500"
                       : "bg-gray-300"
-                  }`}
+                    }`}
                 >
                   <span
-                    className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
-                      completed
+                    className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${completed
                         ? "translate-x-5"
                         : "translate-x-0.5"
-                    }`}
+                      }`}
                   />
                 </button>
               </div>
@@ -354,22 +346,20 @@ export default function TaskModal({
                       type="button"
                       onClick={() => setPriority(value)}
                       disabled={isSaving}
-                      className={`flex items-center gap-2 rounded-xl border px-3 py-3 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                        selected
+                      className={`flex items-center gap-2 rounded-xl border px-3 py-3 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${selected
                           ? priorityConfig.active
                           : "border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50"
-                      }`}
+                        }`}
                     >
                       <span
                         className={`h-2.5 w-2.5 shrink-0 rounded-full ${priorityConfig.dot}`}
                       />
 
                       <span
-                        className={`text-xs font-medium ${
-                          selected
+                        className={`text-xs font-medium ${selected
                             ? "text-gray-900"
                             : "text-gray-700"
-                        }`}
+                          }`}
                       >
                         {priorityConfig.label}
                       </span>
@@ -488,18 +478,16 @@ export default function TaskModal({
         {/* Footer */}
         <footer className="flex items-center justify-between border-t border-gray-100 bg-gray-50/70 px-6 py-4">
           <span
-            className={`inline-flex items-center gap-1.5 text-xs font-medium ${
-              isConcluded
+            className={`inline-flex items-center gap-1.5 text-xs font-medium ${isConcluded
                 ? "text-emerald-600"
                 : "text-gray-400"
-            }`}
+              }`}
           >
             <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                isConcluded
+              className={`h-1.5 w-1.5 rounded-full ${isConcluded
                   ? "bg-emerald-500"
                   : "bg-gray-300"
-              }`}
+                }`}
             />
 
             {isPersonalTask

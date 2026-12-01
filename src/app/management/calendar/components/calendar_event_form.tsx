@@ -58,15 +58,19 @@ export type SelectedAttendee = {
 export type EventFormValues = {
   title: string;
   type: string;
-  date: string; // YYYY-MM-DD
-  startTime: string; // HH:mm
-  endTime: string; // HH:mm
+  date: string;
+  startTime: string;
+  endTime: string;
   location: string;
   meetingLink: string;
   notes: string;
   attendees: SelectedAttendee[];
 };
 
+/**
+ * Matches CreateCalendarEventActionInput and UpdateCalendarEventPayload.
+ * Participant IDs are separated according to their database category.
+ */
 export type EventPayload = {
   title: string;
   event_type: "meeting" | "site_visit" | "deadline";
@@ -74,6 +78,9 @@ export type EventPayload = {
   end_at: string;
   location: string | null;
   description: string | null;
+  participantIds: string[];
+  clientIds: string[];
+  supplierIds: string[];
 };
 
 /* -------------------------------------------------------------------------- */
@@ -146,8 +153,59 @@ const getInitials = (name: string) =>
     .join("")
     .toLocaleUpperCase();
 
-const toDate = (date: string, time: string) =>
-  new Date(`${date}T${time}:00${TZ_OFFSET}`);
+/**
+ * Validates a date and time before constructing a timestamp.
+ *
+ * Date-only values are checked independently to prevent JavaScript from
+ * silently normalizing invalid dates such as 31 February.
+ */
+function toDate(date: string, time: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return null;
+  }
+
+  if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+    return null;
+  }
+
+  const [year, month, day] = date.split("-").map(Number);
+
+  const calendarDate = new Date(
+    Date.UTC(year, month - 1, day),
+  );
+
+  if (
+    calendarDate.getUTCFullYear() !== year ||
+    calendarDate.getUTCMonth() !== month - 1 ||
+    calendarDate.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  const value = new Date(`${date}T${time}:00${TZ_OFFSET}`);
+
+  return Number.isFinite(value.getTime()) ? value : null;
+}
+
+function normalizeAttendees(
+  attendees: SelectedAttendee[],
+): SelectedAttendee[] {
+  const unique = new Map<string, SelectedAttendee>();
+
+  for (const attendee of attendees) {
+    if (!attendee.id?.trim()) continue;
+
+    const key = `${attendee.category}:${attendee.id}`;
+
+    unique.set(key, {
+      ...attendee,
+      id: attendee.id.trim(),
+      key,
+    });
+  }
+
+  return [...unique.values()];
+}
 
 export function getEmptyValues(mode: EventFormMode): EventFormValues {
   return {
@@ -163,13 +221,36 @@ export function getEmptyValues(mode: EventFormMode): EventFormValues {
   };
 }
 
-/** Converts form values into the payload expected by the server actions. */
+/* -------------------------------------------------------------------------- */
+/*                              Payload conversion                            */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Converts form values into the payload expected by the server actions.
+ *
+ * This includes all participant categories:
+ * - participantIds: profiles
+ * - clientIds: clients
+ * - supplierIds: suppliers
+ */
 export function buildEventPayload(
   values: EventFormValues,
   mode: EventFormMode,
 ): EventPayload {
   const startsAt = toDate(values.date, values.startTime);
   const endsAt = toDate(values.date, values.endTime);
+
+  if (!startsAt || !endsAt) {
+    throw new Error("Introduza uma data e horas válidas.");
+  }
+
+  if (endsAt <= startsAt) {
+    throw new Error(
+      "A hora de fim deve ser posterior à hora de início.",
+    );
+  }
+
+  const attendees = normalizeAttendees(values.attendees);
 
   const event_type =
     mode === "meeting" || values.type === "Reunião"
@@ -179,7 +260,9 @@ export function buildEventPayload(
         : "deadline";
 
   const description = [
-    mode === "meeting" ? `${MEETING_TYPE_PREFIX}${values.type}` : "",
+    mode === "meeting"
+      ? `${MEETING_TYPE_PREFIX}${values.type}`
+      : "",
     values.meetingLink.trim()
       ? `${MEETING_LINK_PREFIX}${values.meetingLink.trim()}`
       : "",
@@ -195,10 +278,31 @@ export function buildEventPayload(
     end_at: endsAt.toISOString(),
     location: values.location.trim() || null,
     description: description || null,
+
+    participantIds: attendees
+      .filter((attendee) => attendee.category === "team")
+      .map((attendee) => attendee.id),
+
+    clientIds: attendees
+      .filter((attendee) => attendee.category === "clients")
+      .map((attendee) => attendee.id),
+
+    supplierIds: attendees
+      .filter((attendee) => attendee.category === "suppliers")
+      .map((attendee) => attendee.id),
   };
 }
 
-/** Inverse of buildEventPayload: rebuilds form values from a stored event. */
+/* -------------------------------------------------------------------------- */
+/*                              Event conversion                              */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Converts a stored event into form values.
+ *
+ * Pass attendees when editing if the event's participants have already
+ * been loaded by the parent component.
+ */
 export function eventToFormValues(event: {
   title: string;
   event_type: string;
@@ -206,6 +310,7 @@ export function eventToFormValues(event: {
   end_at: string;
   location: string | null;
   description: string | null;
+  attendees?: SelectedAttendee[];
 }): { mode: EventFormMode; values: EventFormValues } {
   const parts = (event.description ?? "")
     .split("\n\n")
@@ -214,48 +319,80 @@ export function eventToFormValues(event: {
 
   let meetingType = "";
   let meetingLink = "";
+
   const notes: string[] = [];
 
   for (const part of parts) {
     if (part.startsWith(MEETING_TYPE_PREFIX) && !meetingType) {
-      meetingType = part.slice(MEETING_TYPE_PREFIX.length).trim();
-    } else if (part.startsWith(MEETING_LINK_PREFIX) && !meetingLink) {
-      meetingLink = part.slice(MEETING_LINK_PREFIX.length).trim();
+      meetingType = part
+        .slice(MEETING_TYPE_PREFIX.length)
+        .trim();
+    } else if (
+      part.startsWith(MEETING_LINK_PREFIX) &&
+      !meetingLink
+    ) {
+      meetingLink = part
+        .slice(MEETING_LINK_PREFIX.length)
+        .trim();
     } else {
       notes.push(part);
     }
   }
 
-  const mode: EventFormMode = meetingType ? "meeting" : "event";
+  // The event_type is the authoritative indication that this is a meeting.
+  // The description prefix is retained for backward compatibility.
+  const mode: EventFormMode =
+    event.event_type === "meeting" || Boolean(meetingType)
+      ? "meeting"
+      : "event";
 
   const type =
     mode === "meeting"
-      ? meetingType
+      ? meetingType || "Reunião de projecto"
       : event.event_type === "site_visit"
         ? "Visita à obra"
         : event.event_type === "deadline"
           ? "Prazo"
           : "Reunião";
 
-  // Shift to local (UTC+1) time and read it back with the UTC getters.
-  const toLocalIso = (iso: string) =>
-    new Date(new Date(iso).getTime() + TZ_OFFSET_MS).toISOString();
+  const startTimestamp = new Date(event.start_at);
+  const endTimestamp = new Date(event.end_at);
 
-  const start = toLocalIso(event.start_at);
-  const end = toLocalIso(event.end_at);
+  const validTimestamps =
+    Number.isFinite(startTimestamp.getTime()) &&
+    Number.isFinite(endTimestamp.getTime());
+
+  let date = "";
+  let startTime = "";
+  let endTime = "";
+
+  if (validTimestamps) {
+    // Convert UTC timestamps to Angola's UTC+1 wall-clock time.
+    const localStart = new Date(
+      startTimestamp.getTime() + TZ_OFFSET_MS,
+    );
+
+    const localEnd = new Date(
+      endTimestamp.getTime() + TZ_OFFSET_MS,
+    );
+
+    date = localStart.toISOString().slice(0, 10);
+    startTime = localStart.toISOString().slice(11, 16);
+    endTime = localEnd.toISOString().slice(11, 16);
+  }
 
   return {
     mode,
     values: {
       title: event.title,
       type,
-      date: start.slice(0, 10),
-      startTime: start.slice(11, 16),
-      endTime: end.slice(11, 16),
+      date,
+      startTime,
+      endTime,
       location: event.location ?? "",
       meetingLink,
       notes: notes.join("\n\n"),
-      attendees: [],
+      attendees: normalizeAttendees(event.attendees ?? []),
     },
   };
 }
@@ -271,7 +408,6 @@ type EventFormProps = {
   clients: CalendarClientOption[];
   suppliers: CalendarSupplierOption[];
   submitting: boolean;
-  /** Error coming from the server action (shown below the form). */
   error?: string;
   submitLabel: string;
   submittingLabel?: string;
@@ -306,23 +442,38 @@ export default function EventForm({
 
   const [activeCategory, setActiveCategory] =
     useState<ParticipantCategory>("team");
+
   const [search, setSearch] = useState("");
-  const [selected, setSelected] = useState<Record<string, SelectedAttendee>>(
-    () =>
-      Object.fromEntries(initial.attendees.map((a) => [a.key, a])),
+
+  const [selected, setSelected] = useState<
+    Record<string, SelectedAttendee>
+  >(() =>
+    Object.fromEntries(
+      normalizeAttendees(initial.attendees).map((attendee) => [
+        attendee.key,
+        attendee,
+      ]),
+    ),
   );
 
   const [validationError, setValidationError] = useState("");
 
-  const selectedAttendees = useMemo(() => Object.values(selected), [selected]);
+  const selectedAttendees = useMemo(
+    () => Object.values(selected),
+    [selected],
+  );
 
   const categoryCounts = useMemo(
     () => ({
-      team: selectedAttendees.filter((i) => i.category === "team").length,
-      clients: selectedAttendees.filter((i) => i.category === "clients")
-        .length,
-      suppliers: selectedAttendees.filter((i) => i.category === "suppliers")
-        .length,
+      team: selectedAttendees.filter(
+        (item) => item.category === "team",
+      ).length,
+      clients: selectedAttendees.filter(
+        (item) => item.category === "clients",
+      ).length,
+      suppliers: selectedAttendees.filter(
+        (item) => item.category === "suppliers",
+      ).length,
     }),
     [selectedAttendees],
   );
@@ -330,7 +481,7 @@ export default function EventForm({
   const currentOptions = useMemo<SelectedAttendee[]>(() => {
     if (activeCategory === "team") {
       return participants.map((person) => ({
-        key: `profile:${person.profile_id}`,
+        key: `team:${person.profile_id}`,
         id: person.profile_id,
         name:
           [person.first_name, person.last_name]
@@ -346,16 +497,22 @@ export default function EventForm({
 
     if (activeCategory === "clients") {
       return clients.map((client) => ({
-        key: `client:${client.client_id}`,
+        key: `clients:${client.client_id}`,
         id: client.client_id,
-        name: `${client.first_name} ${client.last_name}`,
+        name:
+          [client.first_name, client.last_name]
+            .filter(Boolean)
+            .join(" ")
+            .trim() ||
+          client.organization_name ||
+          "Cliente",
         email: client.email,
         category: "clients",
       }));
     }
 
     return suppliers.map((supplier) => ({
-      key: `supplier:${supplier.supplier_id}`,
+      key: `suppliers:${supplier.supplier_id}`,
       id: supplier.supplier_id,
       name: supplier.supplier_name,
       email: null,
@@ -365,6 +522,8 @@ export default function EventForm({
 
   const filteredOptions = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
+
+    if (!query) return currentOptions;
 
     return currentOptions.filter(
       (option) =>
@@ -376,8 +535,13 @@ export default function EventForm({
   const toggleAttendee = (attendee: SelectedAttendee) => {
     setSelected((current) => {
       const next = { ...current };
-      if (next[attendee.key]) delete next[attendee.key];
-      else next[attendee.key] = attendee;
+
+      if (next[attendee.key]) {
+        delete next[attendee.key];
+      } else {
+        next[attendee.key] = attendee;
+      }
+
       return next;
     });
   };
@@ -392,29 +556,42 @@ export default function EventForm({
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+
     if (submitting) return;
 
     setValidationError("");
 
-    if (!title.trim() || !date || !startTime || !endTime) {
-      setValidationError("Preencha o título, a data e as horas.");
+    if (
+      !title.trim() ||
+      !date ||
+      !startTime ||
+      !endTime
+    ) {
+      setValidationError(
+        "Preencha o título, a data e as horas.",
+      );
       return;
     }
 
     const startsAt = toDate(date, startTime);
     const endsAt = toDate(date, endTime);
 
-    if (
-      !Number.isFinite(startsAt.getTime()) ||
-      !Number.isFinite(endsAt.getTime()) ||
-      endsAt <= startsAt
-    ) {
-      setValidationError("A hora de fim deve ser posterior à hora de início.");
+    if (!startsAt || !endsAt) {
+      setValidationError(
+        "Introduza uma data e horas válidas.",
+      );
+      return;
+    }
+
+    if (endsAt <= startsAt) {
+      setValidationError(
+        "A hora de fim deve ser posterior à hora de início.",
+      );
       return;
     }
 
     onSubmit({
-      title,
+      title: title.trim(),
       type,
       date,
       startTime,
@@ -422,7 +599,7 @@ export default function EventForm({
       location,
       meetingLink,
       notes,
-      attendees: selectedAttendees,
+      attendees: normalizeAttendees(selectedAttendees),
     });
   };
 
@@ -437,7 +614,9 @@ export default function EventForm({
       <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">
         <section>
           <div className="mb-3">
-            <h3 className="text-sm font-semibold text-gray-900">Informações</h3>
+            <h3 className="text-sm font-semibold text-gray-900">
+              Informações
+            </h3>
             <p className="mt-1 text-xs text-gray-500">
               Os campos com * são obrigatórios.
             </p>
@@ -451,6 +630,7 @@ export default function EventForm({
               >
                 Título <span className="text-red-500">*</span>
               </label>
+
               <input
                 id="meeting-title"
                 value={title}
@@ -469,6 +649,7 @@ export default function EventForm({
               >
                 Tipo
               </label>
+
               <CustomSelect
                 id="meeting-type"
                 value={type}
@@ -490,8 +671,10 @@ export default function EventForm({
               >
                 Data <span className="text-red-500">*</span>
               </label>
+
               <div className="relative">
                 <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+
                 <input
                   id="meeting-date"
                   type="date"
@@ -510,8 +693,10 @@ export default function EventForm({
               >
                 Hora de início <span className="text-red-500">*</span>
               </label>
+
               <div className="relative">
                 <Clock3 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+
                 <input
                   id="meeting-start"
                   type="time"
@@ -530,8 +715,10 @@ export default function EventForm({
               >
                 Hora de fim <span className="text-red-500">*</span>
               </label>
+
               <div className="relative">
                 <Clock3 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+
                 <input
                   id="meeting-end"
                   type="time"
@@ -550,8 +737,10 @@ export default function EventForm({
               >
                 Local
               </label>
+
               <div className="relative">
                 <MapPin className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+
                 <input
                   id="meeting-location"
                   value={location}
@@ -573,14 +762,17 @@ export default function EventForm({
                   (opcional)
                 </span>
               </label>
+
               <div className="relative">
                 <Video className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+
                 <input
                   id="meeting-link"
                   type="url"
                   value={meetingLink}
                   onChange={(event) => setMeetingLink(event.target.value)}
                   placeholder="https://..."
+                  maxLength={2048}
                   className={iconInputClass}
                 />
               </div>
@@ -588,7 +780,7 @@ export default function EventForm({
           </div>
         </section>
 
-        {/* Participant picker */}
+        {/* Participants */}
         <section className="rounded-2xl border border-gray-200 bg-gray-50/50 p-3.5 sm:p-4">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-2.5">
@@ -600,6 +792,7 @@ export default function EventForm({
                 <h3 className="text-sm font-semibold text-gray-900">
                   Participantes
                 </h3>
+
                 <p className="mt-0.5 text-xs leading-5 text-gray-500">
                   Adicione membros da equipa, clientes ou fornecedores.
                 </p>
@@ -617,10 +810,11 @@ export default function EventForm({
                 <span className="text-xs font-medium text-gray-600">
                   Seleccionados
                 </span>
+
                 <button
                   type="button"
                   onClick={() => setSelected({})}
-                  className="text-xs font-medium text-gray-400 transition hover:text-red-600"
+                  className="text-xs font-medium text-gray-500 transition hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2"
                 >
                   Limpar tudo
                 </button>
@@ -637,14 +831,16 @@ export default function EventForm({
                     >
                       {getInitials(attendee.name)}
                     </span>
+
                     <span className="max-w-36 truncate font-medium">
                       {attendee.name}
                     </span>
+
                     <button
                       type="button"
                       onClick={() => removeAttendee(attendee.key)}
                       aria-label={`Remover ${attendee.name}`}
-                      className="rounded-md p-1 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
+                      className="rounded-md p-1 text-gray-400 transition hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -657,6 +853,7 @@ export default function EventForm({
           {/* Search */}
           <div className="relative mt-3.5">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+
             <input
               type="search"
               value={search}
@@ -665,12 +862,13 @@ export default function EventForm({
               aria-label="Pesquisar participantes"
               className="w-full rounded-xl border border-gray-200 bg-white py-2.5 pl-9 pr-10 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-[#002950] focus:ring-2 focus:ring-[#002950]/10"
             />
+
             {search && (
               <button
                 type="button"
                 onClick={() => setSearch("")}
                 aria-label="Limpar pesquisa"
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#002950]"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -692,14 +890,16 @@ export default function EventForm({
                     setSearch("");
                   }}
                   aria-pressed={active}
-                  className={`flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-medium transition sm:text-sm ${
+                  className={`flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#002950] focus-visible:ring-offset-1 sm:text-sm ${
                     active
                       ? "bg-[#002950] text-white shadow-sm"
-                      : "text-gray-500 hover:bg-gray-50 hover:text-gray-800"
+                      : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5 shrink-0" />
+
                   <span className="truncate">{label}</span>
+
                   {count > 0 && (
                     <span
                       className={`min-w-5 rounded-md px-1 py-0.5 text-[10px] tabular-nums ${
@@ -721,13 +921,17 @@ export default function EventForm({
             <div className="flex items-center justify-between gap-2 border-b border-gray-100 px-3 py-2">
               <div className="flex min-w-0 items-center gap-2">
                 <ActiveIcon className="h-3.5 w-3.5 shrink-0 text-gray-400" />
+
                 <span className="truncate text-xs font-medium text-gray-600">
                   {categoryLabels[activeCategory]}
                 </span>
               </div>
-              <span className="shrink-0 text-[11px] tabular-nums text-gray-400">
+
+              <span className="shrink-0 text-[11px] tabular-nums text-gray-500">
                 {filteredOptions.length}{" "}
-                {filteredOptions.length === 1 ? "resultado" : "resultados"}
+                {filteredOptions.length === 1
+                  ? "resultado"
+                  : "resultados"}
               </span>
             </div>
 
@@ -742,7 +946,7 @@ export default function EventForm({
                       type="button"
                       onClick={() => toggleAttendee(option)}
                       aria-pressed={isSelected}
-                      className={`flex w-full items-center gap-2.5 border-b border-gray-100 px-3 py-2 text-left transition last:border-b-0 ${
+                      className={`flex w-full items-center gap-2.5 border-b border-gray-100 px-3 py-2 text-left transition last:border-b-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#002950] ${
                         isSelected
                           ? "bg-[#002950]/[0.035]"
                           : "bg-white hover:bg-gray-50"
@@ -766,13 +970,15 @@ export default function EventForm({
                         >
                           {option.name}
                         </span>
-                        <span className="truncate text-[11px] text-gray-400">
-                          {option.email || categoryLabels[option.category]}
+
+                        <span className="truncate text-[11px] text-gray-500">
+                          {option.email ||
+                            categoryLabels[option.category]}
                         </span>
                       </span>
 
                       <span
-                        className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-md border transition ${
+                        className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-md border ${
                           isSelected
                             ? "border-[#002950] bg-[#002950] text-white"
                             : "border-gray-300 bg-white text-transparent"
@@ -788,12 +994,16 @@ export default function EventForm({
                   <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-xl bg-gray-50">
                     <Search className="h-4 w-4 text-gray-400" />
                   </div>
+
                   <p className="mt-2 text-xs font-medium text-gray-700">
                     {search.trim()
                       ? "Nenhum resultado encontrado"
-                      : `Sem ${categoryLabels[activeCategory].toLocaleLowerCase()} disponíveis`}
+                      : `Sem ${categoryLabels[
+                          activeCategory
+                        ].toLocaleLowerCase()} disponíveis`}
                   </p>
-                  <p className="mt-1 text-[11px] text-gray-400">
+
+                  <p className="mt-1 text-[11px] text-gray-500">
                     {search.trim()
                       ? "Experimente pesquisar por outro nome ou email."
                       : "Não existem registos para apresentar."}
@@ -803,11 +1013,12 @@ export default function EventForm({
             </div>
           </div>
 
-          <p className="mt-2 text-[11px] text-gray-400">
+          <p className="mt-2 text-[11px] text-gray-500">
             Seleccione um contacto para adicionar ou remover.
           </p>
         </section>
 
+        {/* Notes */}
         <section>
           <label
             htmlFor="meeting-notes"
@@ -815,8 +1026,12 @@ export default function EventForm({
           >
             <FileText className="h-4 w-4 text-[#002950]" />
             Agenda / notas
-            <span className="font-normal text-gray-400">(opcional)</span>
+
+            <span className="font-normal text-gray-500">
+              (opcional)
+            </span>
           </label>
+
           <textarea
             id="meeting-notes"
             value={notes}
@@ -838,8 +1053,9 @@ export default function EventForm({
         )}
       </div>
 
+      {/* Footer */}
       <footer className="flex shrink-0 flex-col-reverse gap-3 border-t border-gray-100 bg-white px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-        <p className="hidden items-center text-xs text-gray-400 sm:flex">
+        <p className="hidden items-center text-xs text-gray-500 sm:flex">
           {selectedAttendees.length
             ? `${selectedAttendees.length} participante(s) seleccionado(s)`
             : "A selecção de participantes é opcional."}
@@ -850,7 +1066,7 @@ export default function EventForm({
             type="button"
             onClick={onCancel}
             disabled={submitting}
-            className="rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
+            className="rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#002950] focus-visible:ring-offset-2"
           >
             Cancelar
           </button>
@@ -858,11 +1074,18 @@ export default function EventForm({
           <button
             type="submit"
             disabled={
-              submitting || !title.trim() || !date || !startTime || !endTime
+              submitting ||
+              !title.trim() ||
+              !date ||
+              !startTime ||
+              !endTime
             }
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#BD9655] px-5 py-2.5 text-sm font-semibold text-[#002950] transition hover:bg-[#C8A66E] disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#BD9655] px-5 py-2.5 text-sm font-semibold text-[#002950] transition hover:bg-[#C8A66E] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#002950] focus-visible:ring-offset-2"
           >
-            {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+            {submitting && (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            )}
+
             {submitting ? submittingLabel : submitLabel}
           </button>
         </div>

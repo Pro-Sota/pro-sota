@@ -16,7 +16,7 @@ import EventForm, {
   type CalendarSupplierOption,
   type EventFormValues,
   type SelectedAttendee,
-} from "./components/calendar_event_form";
+} from "./calendar_event_form";
 
 export type EditableCalendarEvent = {
   id: string;

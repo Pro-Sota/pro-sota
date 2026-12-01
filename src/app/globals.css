@@ -12,7 +12,7 @@
   /* Typography */
 
   --font-heading: var(--font-big-shoulders);
-  --font-body:  var(--font-body);
+  --font-body: var(--font-body);
   --font-mono: var(--font-mono-face);
 
 
@@ -52,6 +52,14 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+  --color-brand-navy: #002950;
+  --color-brand-gold: #BD9655;
+  --color-brand-gold-dark: #725321;
+  --color-ink: #1F1E1B;
+  --color-ink-muted: #5F5B54;
+  --color-ink-soft: #77736B;
+  --color-ink-faint: #969188;
+  --color-surface-soft: #F7F7F5;
 }
 
 /* =========================================
@@ -186,6 +194,7 @@
     }
   }
 }
+
 /* stylelint-enable at-rule-no-unknown */
 
 .pro-sota-map-marker {

@@ -258,28 +258,48 @@ export function useKanbanState({
   /* ---------------------------------------------------------------------- */
 
   async function updateTask(
-    taskId: string,
-    input: UpdateTaskInput,
-  ) {
-    return runInTransition(async () => {
-      const updated = await updateTaskAction(
-        taskId,
-        input,
+  taskId: string,
+  input: UpdateTaskInput,
+) {
+  return runInTransition(async () => {
+    const updated = await updateTaskAction(taskId, input);
+
+    if (!updated) return;
+
+    setTasks((current) => {
+      const existing = current.find(
+        (task) => task.taskId === taskId,
       );
 
-      if (!updated) return;
+      if (!existing) return current;
 
-      setTasks((current) =>
-        current.map((task) =>
-          task.taskId === taskId
-            ? updated
-            : task,
-        ),
+      const validColumnIds = new Set(
+        columns.map((column) => column.columnId),
       );
 
-      return updated;
+      // Preserve the current column if the server response
+      // doesn't contain a valid column.
+      const columnId =
+        updated.columnId &&
+        validColumnIds.has(updated.columnId)
+          ? updated.columnId
+          : existing.columnId;
+
+      const updatedTask: Task = {
+        ...updated,
+        columnId,
+      };
+
+      return current.map((task) =>
+        task.taskId === taskId
+          ? updatedTask
+          : task,
+      );
     });
-  }
+
+    return updated;
+  });
+}
 
   /* ---------------------------------------------------------------------- */
   /* Delete task                                                            */

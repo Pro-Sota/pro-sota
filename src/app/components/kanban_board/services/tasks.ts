@@ -1,7 +1,5 @@
 import "server-only";
 
-import { cookies } from "next/headers";
-
 import { createClient } from "@/app/lib/supabase/server";
 import type { Database } from "@/app/lib/supabase/models";
 
@@ -656,7 +654,7 @@ export async function updateTask(
   const { data: existing, error } = await supabase
     .from("tasks")
     .select(
-      "task_id, project_id, created_by, phase_id, stage_id, start_date, due_date, review_status",
+      "task_id, project_id, created_by, column_id, phase_id, stage_id, start_date, due_date, review_status, completed",
     )
     .eq("task_id", taskId)
     .single();
@@ -675,7 +673,14 @@ export async function updateTask(
 
   assertTaskEditable(existing.project_id, existing.review_status);
 
-  if (scope.type === "project" && input.completed !== undefined) {
+  // Project-task completion is controlled by the review/approval workflow.
+  // Ignore a completion value that merely repeats the current state, but
+  // reject any attempt to change it through the general update operation.
+  if (
+    scope.type === "project" &&
+    input.completed !== undefined &&
+    Boolean(input.completed) !== Boolean(existing.completed)
+  ) {
     throw new Error(
       "As tarefas de projecto só podem ser concluídas através da aprovação.",
     );
@@ -729,7 +734,11 @@ export async function updateTask(
   }
 
   if (input.columnId !== undefined) {
-    const columnId = normalizeNullableString(input.columnId);
+    // A details-only edit form may submit null/empty when it does not manage
+    // the Kanban column. Preserve the current column instead of making the
+    // task disappear from every column on the board.
+    const requestedColumnId = normalizeNullableString(input.columnId);
+    const columnId = requestedColumnId ?? existing.column_id;
 
     if (columnId) {
       await validateTaskColumn(supabase, scope, columnId, userId);

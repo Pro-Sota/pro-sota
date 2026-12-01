@@ -3,7 +3,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 interface ProjectNavbarProps {
   projectId: string;
@@ -14,40 +14,70 @@ export default function ProjectNavbar({
 }: ProjectNavbarProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const navbarRef = useRef<HTMLElement>(null);
 
   const basePath = `/management/projects/${projectId}`;
 
-const tabMenu = [
-  {
-    name: "Overview",
-    href: `${basePath}/overview`,
-  },
-  {
-    name: "Fases",
-    href: `${basePath}/phases`,
-  },
-  {
-    name: "Tarefas",
-    href: `${basePath}/tasks`,
-  },
-  {
-    name: "Documentos",
-    href: `${basePath}/documents?view=list`,
-    matchPath: `${basePath}/documents`,
-  },
-  {
-    name: "Aprovações e Comentários",
-    href: `${basePath}/approvals-and-reviews`,
-  },
-  {
-    name: "Equipa",
-    href: `${basePath}/team`,
-  },
-  {
-    name: "Actividades",
-    href: `${basePath}/activities`,
-  },
-];
+  const tabMenu = [
+    {
+      name: "Overview",
+      href: `${basePath}/overview`,
+    },
+    {
+      name: "Fases",
+      href: `${basePath}/phases`,
+    },
+    {
+      name: "Tarefas",
+      href: `${basePath}/tasks`,
+    },
+    {
+      name: "Documentos",
+      href: `${basePath}/documents?view=list`,
+      matchPath: `${basePath}/documents`,
+    },
+    {
+      name: "Aprovações e Comentários",
+      href: `${basePath}/approvals-and-reviews`,
+    },
+    {
+      name: "Equipa",
+      href: `${basePath}/team`,
+    },
+    {
+      name: "Actividades",
+      href: `${basePath}/activities`,
+    },
+  ];
+
+  useEffect(() => {
+    const navbar = navbarRef.current;
+
+    if (!navbar) return;
+
+    const updateNavbarHeight = () => {
+      const height = navbar.getBoundingClientRect().height;
+
+      document.documentElement.style.setProperty(
+        "--project-navbar-height",
+        `${height}px`,
+      );
+    };
+
+    updateNavbarHeight();
+
+    const observer = new ResizeObserver(updateNavbarHeight);
+    observer.observe(navbar);
+
+    return () => {
+      observer.disconnect();
+
+      document.documentElement.style.removeProperty(
+        "--project-navbar-height",
+      );
+    };
+  }, []);
+
   const prefetchPage = useCallback(
     (href: string) => {
       router.prefetch(href);
@@ -66,6 +96,7 @@ const tabMenu = [
 
   return (
     <nav
+      ref={navbarRef}
       aria-label="Navegação do projecto"
       className="sticky top-0 z-10 shrink-0 border-b border-gray-200 bg-white px-4"
     >
@@ -84,7 +115,7 @@ const tabMenu = [
             <li key={item.href} className="shrink-0">
               <Link
                 href={item.href}
-                prefetch={true}
+                prefetch
                 onMouseEnter={() => prefetchPage(item.href)}
                 onFocus={() => prefetchPage(item.href)}
                 aria-current={active ? "page" : undefined}
