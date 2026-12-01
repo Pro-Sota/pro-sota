@@ -821,20 +821,22 @@ export async function cancelCalendarMeetingAction(
             };
         }
 
+        const cancelledAt = new Date().toISOString();
+
         const { data: updatedEvent, error: updateError } = await supabase
             .from("calendar_events")
             .update({
                 status: "cancelled",
-                cancelled_at: new Date().toISOString(),
+                cancelled_at: cancelledAt,
                 cancelled_by: profile.profile_id,
                 cancellation_reason: normalizedReason,
-                updated_at: new Date().toISOString(),
+                updated_at: cancelledAt,
             })
             .eq("event_id", normalizedEventId)
             .eq("status", "scheduled")
             .select("event_id")
             .maybeSingle();
-
+            
         if (updateError) {
             console.error("Erro ao cancelar reunião:", updateError);
 

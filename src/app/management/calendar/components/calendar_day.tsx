@@ -26,6 +26,10 @@ function getSource(event: CalendarEvent) {
 }
 
 function getEventStyle(event: CalendarEvent) {
+  if (event.status === "cancelled") {
+    return "border-l-2 border-neutral-400 bg-neutral-100 text-neutral-500";
+  }
+
   switch (getSource(event)) {
     case "project":
       return "border-l-2 border-[#002950] bg-[#002950]/[0.07] text-[#002950]";
@@ -112,31 +116,62 @@ export default function CalendarDay({
       </button>
 
       <div className="space-y-1">
-        {visibleEvents.map((event) => (
-          <button
-            key={event.id}
-            type="button"
-            onClick={() => {
-              onSelectDate(dateKey);
-              onSelectEvent?.(event);
-            }}
-            className={[
-              "block w-full min-w-0 truncate rounded-r-md px-1.5 py-1 text-left text-[10px] font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#BD9655] sm:text-[11px]",
-              getEventStyle(event),
-              !isCurrentMonth ? "opacity-40" : "hover:brightness-95",
-            ].join(" ")}
-            title={event.title}
-            aria-label={`Abrir evento: ${event.title}`}
-          >
-            {event.time && (
-              <span className="mr-1 font-semibold">
-                {event.time}
-              </span>
-            )}
+        {visibleEvents.map((event) => {
+          const isCancelled = event.status === "cancelled";
 
-            {event.title}
-          </button>
-        ))}
+          return (
+            <button
+              key={event.id}
+              type="button"
+              onClick={() => {
+                onSelectDate(dateKey);
+                onSelectEvent?.(event);
+              }}
+              className={[
+                "flex w-full min-w-0 items-center gap-1 overflow-hidden rounded-r-md px-1.5 py-1 text-left text-[10px] font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#BD9655] sm:text-[11px]",
+                getEventStyle(event),
+                !isCurrentMonth
+                  ? "opacity-40"
+                  : isCancelled
+                    ? ""
+                    : "hover:brightness-95",
+              ].join(" ")}
+              title={
+                isCancelled
+                  ? `${event.title} — Cancelada`
+                  : event.title
+              }
+              aria-label={
+                isCancelled
+                  ? `Abrir evento cancelado: ${event.title}`
+                  : `Abrir evento: ${event.title}`
+              }
+            >
+              {event.time && (
+                <span className="shrink-0 font-semibold">
+                  {event.time}
+                </span>
+              )}
+
+              <span
+                className={[
+                  "min-w-0 flex-1 truncate",
+                  isCancelled
+                    ? "line-through decoration-neutral-400"
+                    : "",
+                ].join(" ")}
+              >
+                {event.title}
+              </span>
+
+              {isCancelled && (
+                <span className="shrink-0 text-[8px] font-bold uppercase tracking-wide text-neutral-500">
+                  Cancelada
+                </span>
+              )}
+            </button>
+          );
+        })}
 
         {remainingCount > 0 && (
           <button

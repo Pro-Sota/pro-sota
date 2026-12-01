@@ -9,7 +9,10 @@ import ViewEventModal, {
   type CalendarEventDetails,
 } from "./components/view_event_modal";
 
-import CalendarFilters from "./components/calendar_filters";
+import CalendarFilters, {
+  type CalendarStatusFilter,
+} from "./components/calendar_filters";
+
 import MonthView from "./components/month_view";
 import CalendarStats from "./components/calendar_stats";
 import CalendarToolbar from "./components/calendar_toolbar";
@@ -25,6 +28,7 @@ import CreateMeetingModal from "@/app/management/calendar/components/create_meet
 import EditMeetingModal, {
   type EditableCalendarEvent,
 } from "./components/edit_event_modal";
+
 import type { SelectedAttendee } from "./components/calendar_event_form";
 import CalendarWeekView from "./components/week_view";
 import CalendarDayView from "./components/day_view";
@@ -37,10 +41,6 @@ type CalendarEventWithCreator = CalendarEvent & {
   created_by?: string | null;
   event_id?: string;
   participant_ids?: string[];
-  status?: "scheduled" | "cancelled";
-  cancelled_at?: string | null;
-  cancelled_by?: string | null;
-  cancellation_reason?: string | null;
 };
 
 type CalendarPageInitProps = Parameters<typeof useCalendar>[0] &
@@ -64,16 +64,6 @@ function getSource(event: CalendarEvent) {
   return event.source || event.type;
 }
 
-/**
- * Generated events are records from other modules.
- * They should navigate to their respective detail pages,
- * rather than opening the calendar event modal.
- *
- * Provisional routes:
- * - Project:    /management/projects/[projectId]
- * - Task:       /management/tasks/[taskId]
- * - Submission:/management/submissions/[submissionId]
- */
 function getGeneratedEventRoute(event: CalendarEvent): string | null {
   const source = getSource(event);
 
@@ -117,29 +107,23 @@ function getGeneratedEventRoute(event: CalendarEvent): string | null {
 }
 
 /**
- * Converts a calendar event into the structure expected by ViewEventModal.
- * This function must only be used for actual calendar events,
- * not generated project, task or submission records.
+ * Converts an actual calendar event into the structure expected
+ * by ViewEventModal.
  */
 function toEventDetails(
   event: CalendarEvent,
 ): CalendarEventDetails {
-  const source = event as CalendarEventWithCreator & {
-    start_at?: string;
-    end_at?: string;
-    startDate?: string;
-    endDate?: string;
-  };
+  const source = event as CalendarEventWithCreator;
 
-  const startDate = source.startDate || event.date;
-  const endDate = source.endDate || startDate;
+  const startDate = event.startDate || event.date;
+  const endDate = event.endDate || startDate;
 
   const startAt =
-    source.start_at ||
+    event.start_at ||
     `${startDate}T${event.time || "00:00"}:00+01:00`;
 
   const endAt =
-    source.end_at ||
+    event.end_at ||
     `${endDate}T${event.time || "00:00"}:00+01:00`;
 
   return {
@@ -153,10 +137,10 @@ function toEventDetails(
     description: event.description ?? null,
     all_day: event.all_day ?? !event.time,
     participant_ids: source.participant_ids ?? [],
-    status: source.status ?? "scheduled",
-    cancelled_at: source.cancelled_at ?? null,
-    cancelled_by: source.cancelled_by ?? null,
-    cancellation_reason: source.cancellation_reason ?? null,
+    status: event.status ?? "scheduled",
+    cancelled_at: event.cancelled_at ?? null,
+    cancelled_by: event.cancelled_by ?? null,
+    cancellation_reason: event.cancellation_reason ?? null,
   };
 }
 
@@ -173,6 +157,21 @@ function toEditableEvent(
     location: event.location,
     description: event.description,
   };
+}
+
+/**
+ * Applies the selected status filter without changing the event records.
+ * Events without a status are treated as scheduled for backwards compatibility.
+ */
+function matchesStatusFilter(
+  event: CalendarEvent,
+  statusFilter: CalendarStatusFilter,
+): boolean {
+  if (statusFilter === "all") return true;
+
+  const status = event.status ?? "scheduled";
+
+  return status === statusFilter;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -205,6 +204,60 @@ export default function CalendarPageInit({
 
   const [isEditEventOpen, setIsEditEventOpen] =
     useState(false);
+
+  const [activeStatusFilter, setActiveStatusFilter] =
+    useState<CalendarStatusFilter>("all");
+
+  /* ---------------------------------------------------------------------- */
+  /* Status-filtered calendar data                                          */
+  /* ---------------------------------------------------------------------- */
+
+  /**
+   * useCalendar already applies the event-type and search filters.
+   * We apply the status filter to its date map so that all calendar
+   * views receive the same filtered events.
+   *
+   * Cancelled events remain in the map when the status filter is "all".
+   */
+  const filteredEventsByDate = useMemo(() => {
+    const result = new Map<string, CalendarEvent[]>();
+
+    for (const [date, dayEvents] of calendar.eventsByDate) {
+      const filteredDayEvents = dayEvents.filter((event) =>
+        matchesStatusFilter(event, activeStatusFilter),
+      );
+
+      if (filteredDayEvents.length > 0) {
+        result.set(date, filteredDayEvents);
+      }
+    }
+
+    return result;
+  }, [calendar.eventsByDate, activeStatusFilter]);
+
+  const filteredSelectedEvents = useMemo(
+    () =>
+      calendar.selectedEvents.filter((event) =>
+        matchesStatusFilter(event, activeStatusFilter),
+      ),
+    [calendar.selectedEvents, activeStatusFilter],
+  );
+
+  const filteredUpcomingEvents = useMemo(
+    () =>
+      calendar.upcomingEvents.filter((event) =>
+        matchesStatusFilter(event, activeStatusFilter),
+      ),
+    [calendar.upcomingEvents, activeStatusFilter],
+  );
+
+  const filteredThisWeekEvents = useMemo(
+    () =>
+      calendar.thisWeekEvents.filter((event) =>
+        matchesStatusFilter(event, activeStatusFilter),
+      ),
+    [calendar.thisWeekEvents, activeStatusFilter],
+  );
 
   /* ---------------------------------------------------------------------- */
   /* Derived data for the edit modal                                        */
@@ -297,11 +350,6 @@ export default function CalendarPageInit({
 
   const currentUserId = userInfo?.user?.id ?? null;
 
-  /**
-   * ViewEventModal currently recognizes "admin".
-   * The application also identifies administrators with role_id = 1.
-   * Normalize both representations so the modal receives "admin".
-   */
   const currentUserRoleId = (() => {
     const role = userInfo?.userRole;
 
@@ -377,6 +425,8 @@ export default function CalendarPageInit({
               <CalendarFilters
                 activeFilter={calendar.activeFilter}
                 onChange={calendar.setActiveFilter}
+                activeStatusFilter={activeStatusFilter}
+                onStatusChange={setActiveStatusFilter}
               />
             </div>
 
@@ -387,7 +437,7 @@ export default function CalendarPageInit({
                   currentDate={calendar.currentDate}
                   todayKey={calendar.todayKey}
                   selectedDate={calendar.selectedDate}
-                  eventsByDate={calendar.eventsByDate}
+                  eventsByDate={filteredEventsByDate}
                   onSelectDate={calendar.setSelectedDate}
                   onSelectEvent={handleSelectEvent}
                 />
@@ -396,18 +446,21 @@ export default function CalendarPageInit({
               {calendar.view === "week" && (
                 <CalendarWeekView
                   dates={calendar.visibleDates}
-                  eventsByDate={calendar.eventsByDate}
+                  eventsByDate={filteredEventsByDate}
                   selectedDate={calendar.selectedDate}
                   onSelectDate={handleSelectDate}
                   onSelectEvent={handleSelectEvent}
                 />
               )}
+
               {calendar.view === "day" && (
                 <CalendarDayView
-                  date={calendar.selectedDate
-                    ? new Date(`${calendar.selectedDate}T12:00:00`)
-                    : calendar.currentDate}
-                  eventsByDate={calendar.eventsByDate}
+                  date={
+                    calendar.selectedDate
+                      ? new Date(`${calendar.selectedDate}T12:00:00`)
+                      : calendar.currentDate
+                  }
+                  eventsByDate={filteredEventsByDate}
                   onSelectEvent={handleSelectEvent}
                 />
               )}
@@ -418,7 +471,7 @@ export default function CalendarPageInit({
             <div className="min-w-0 sm:col-span-2 xl:col-auto">
               <SelectedDayAgenda
                 selectedDate={calendar.selectedDate}
-                selectedEvents={calendar.selectedEvents}
+                selectedEvents={filteredSelectedEvents}
                 onClear={() => calendar.setSelectedDate(null)}
                 onAddEvent={openEventModal}
                 onSelectEvent={handleSelectEvent}
@@ -427,7 +480,7 @@ export default function CalendarPageInit({
 
             <div className="min-w-0">
               <UpcomingEvents
-                events={calendar.upcomingEvents}
+                events={filteredUpcomingEvents}
                 onSelectDate={calendar.setSelectedDate}
               />
             </div>
@@ -435,7 +488,7 @@ export default function CalendarPageInit({
             <div className="min-w-0">
               <WeeklySummary
                 weekLabel={calendar.weekLabel}
-                eventCount={calendar.thisWeekEvents.length}
+                eventCount={filteredThisWeekEvents.length}
                 projectCount={calendar.weekProjectCount}
               />
             </div>

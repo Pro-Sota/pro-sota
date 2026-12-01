@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -44,20 +45,20 @@ type Props = {
 /* -------------------------------------------------------------------------- */
 
 const HOUR_HEIGHT = 88;
-/** Vertical padding so the first/last hour labels can sit centred on their line. */
 const TIMELINE_PADDING = 12;
 const MIN_EVENT_HEIGHT = 24;
 const COMPACT_HEIGHT = 40;
 const DETAILED_HEIGHT = 52;
 
 const pluralRules = new Intl.PluralRules("pt-PT");
+
 const EVENT_NOUN: Record<string, string> = {
     one: "evento",
     other: "eventos",
 };
 
 /* -------------------------------------------------------------------------- */
-/* Styles (colour tokens: see tailwind-tokens.css)                            */
+/* Styles                                                                     */
 /* -------------------------------------------------------------------------- */
 
 type EventStyle = {
@@ -99,6 +100,12 @@ const EVENT_STYLES: Record<EventKind, EventStyle> = {
     },
 };
 
+const CANCELLED_EVENT_STYLE: EventStyle = {
+    container: "border-l-neutral-400 bg-neutral-100",
+    title: "text-neutral-500",
+    time: "text-neutral-500",
+};
+
 const EVENT_ICONS: Record<EventKind, LucideIcon> = {
     project: Briefcase,
     task: ListChecks,
@@ -115,19 +122,31 @@ const FOCUS_RING =
 /* Helpers                                                                    */
 /* -------------------------------------------------------------------------- */
 
-/** Current time, refreshed every minute. `null` until mounted (SSR-safe). */
 function useNow(intervalMs = 60_000): Date | null {
     const [now, setNow] = useState<Date | null>(null);
 
     useEffect(() => {
         setNow(new Date());
 
-        const id = window.setInterval(() => setNow(new Date()), intervalMs);
+        const id = window.setInterval(
+            () => setNow(new Date()),
+            intervalMs,
+        );
 
         return () => window.clearInterval(id);
     }, [intervalMs]);
 
     return now;
+}
+
+function isCancelled(event: PositionedEvent): boolean {
+    return event.event.source.status === "cancelled";
+}
+
+function getEventStyle(event: PositionedEvent): EventStyle {
+    return isCancelled(event)
+        ? CANCELLED_EVENT_STYLE
+        : EVENT_STYLES[event.event.kind];
 }
 
 function getRangeLabel(item: PositionedEvent): string {
@@ -146,12 +165,20 @@ function getAriaLabel(item: PositionedEvent): string {
     } else if (item.continuesBefore) {
         parts.push(`continuação, termina às ${formatTime(item.end)}`);
     } else if (item.continuesAfter) {
-        parts.push(`começa às ${formatTime(item.start)}, continua no dia seguinte`);
+        parts.push(
+            `começa às ${formatTime(item.start)}, continua no dia seguinte`,
+        );
     } else {
-        parts.push(`das ${formatTime(item.start)} às ${formatTime(item.end)}`);
+        parts.push(
+            `das ${formatTime(item.start)} às ${formatTime(item.end)}`,
+        );
     }
 
     if (event.location) parts.push(event.location);
+
+    if (isCancelled(item)) {
+        parts.push("evento cancelado");
+    }
 
     return parts.join(". ");
 }
@@ -173,8 +200,11 @@ export default function CalendarDayView({
     const isToday = now !== null && dateKey === getDateKey(now);
     const nowMinutes = isToday && now ? getMinutesOfDay(now) : null;
 
-    // Single source of truth: each event's own start/end dates.
-    const allEvents = useMemo(() => collectEvents(eventsByDate), [eventsByDate]);
+    // Preserve the original CalendarEvent through event.source.
+    const allEvents = useMemo(
+        () => collectEvents(eventsByDate),
+        [eventsByDate],
+    );
 
     const dayEvents = useMemo(
         () => allEvents.filter((event) => occursOn(event, dateKey)),
@@ -209,7 +239,6 @@ export default function CalendarDayView({
         nowMinutes >= startMinute &&
         nowMinutes <= endMinute;
 
-    // Scroll to "now" (today) or to the first event when the day changes.
     const firstEventStart = positionedEvents[0]?.start ?? null;
 
     useEffect(() => {
@@ -221,7 +250,9 @@ export default function CalendarDayView({
         if (isToday) {
             const current = getMinutesOfDay(new Date());
 
-            if (current >= startMinute && current <= endMinute) target = current;
+            if (current >= startMinute && current <= endMinute) {
+                target = current;
+            }
         }
 
         container.scrollTop =
@@ -235,7 +266,8 @@ export default function CalendarDayView({
     }, [dateKey, isToday, firstEventStart, startMinute, endMinute]);
 
     const eventNoun =
-        EVENT_NOUN[pluralRules.select(dayEvents.length)] ?? EVENT_NOUN.other;
+        EVENT_NOUN[pluralRules.select(dayEvents.length)] ??
+        EVENT_NOUN.other;
 
     return (
         <section
@@ -256,6 +288,7 @@ export default function CalendarDayView({
                         <span className="text-[10px] font-semibold uppercase">
                             {formatWeekdayShort(date)}
                         </span>
+
                         <span className="text-lg font-semibold leading-none">
                             {formatDayNumber(date)}
                         </span>
@@ -268,6 +301,7 @@ export default function CalendarDayView({
                         >
                             {formatLongDate(date)}
                         </h3>
+
                         <p className="mt-0.5 text-xs text-ink-soft">
                             {dayEvents.length} {eventNoun}
                             {isToday && " · Hoje"}
@@ -287,7 +321,13 @@ export default function CalendarDayView({
 
                     <ul className="space-y-1.5 p-3">
                         {allDayEvents.map((event) => {
-                            const style = EVENT_STYLES[event.kind];
+                            const cancelled =
+                                event.source.status === "cancelled";
+
+                            const style = cancelled
+                                ? CANCELLED_EVENT_STYLE
+                                : EVENT_STYLES[event.kind];
+
                             const Icon = EVENT_ICONS[event.kind];
 
                             return (
@@ -295,24 +335,45 @@ export default function CalendarDayView({
                                     <button
                                         type="button"
                                         onClick={() => onSelectEvent(event.source)}
-                                        aria-label={`${event.title}. ${KIND_LABELS[event.kind]}. Dia todo`}
-                                        className={`flex w-full items-center gap-2 rounded-md border-l-[3px] px-3 py-2 text-left transition-colors hover:brightness-[0.98] ${FOCUS_RING} ${style.container}`}
+                                        aria-label={
+                                            cancelled
+                                                ? `${event.title}. ${KIND_LABELS[event.kind]}. Dia todo. Cancelada`
+                                                : `${event.title}. ${KIND_LABELS[event.kind]}. Dia todo`
+                                        }
+                                        title={
+                                            cancelled
+                                                ? `${event.title} — Cancelada`
+                                                : event.title
+                                        }
+                                        className={`flex w-full min-w-0 items-center gap-2 rounded-md border-l-[3px] px-3 py-2 text-left transition-colors hover:brightness-[0.98] ${FOCUS_RING} ${style.container}`}
                                     >
                                         <Icon
                                             size={12}
                                             aria-hidden="true"
                                             className={`shrink-0 ${style.time}`}
                                         />
+
                                         <span
-                                            className={`min-w-0 flex-1 truncate text-xs font-semibold ${style.title}`}
+                                            className={`min-w-0 flex-1 truncate text-xs font-semibold ${style.title} ${
+                                                cancelled
+                                                    ? "line-through decoration-neutral-400"
+                                                    : ""
+                                            }`}
                                         >
                                             {event.title}
                                         </span>
-                                        <span
-                                            className={`shrink-0 text-[10px] font-medium ${style.time}`}
-                                        >
-                                            {KIND_LABELS[event.kind]}
-                                        </span>
+
+                                        {cancelled ? (
+                                            <span className="shrink-0 text-[9px] font-bold uppercase tracking-wide text-neutral-500">
+                                                Cancelada
+                                            </span>
+                                        ) : (
+                                            <span
+                                                className={`shrink-0 text-[10px] font-medium ${style.time}`}
+                                            >
+                                                {KIND_LABELS[event.kind]}
+                                            </span>
+                                        )}
                                     </button>
                                 </li>
                             );
@@ -324,7 +385,7 @@ export default function CalendarDayView({
             {/* Timeline */}
             <div ref={scrollRef} className="max-h-[640px] overflow-auto">
                 <div className="grid min-w-[560px] grid-cols-[64px_minmax(0,1fr)]">
-                    {/* Hour labels, centred on their lines */}
+                    {/* Hour labels */}
                     <div
                         className="border-r border-black/[0.06]"
                         style={{
@@ -333,24 +394,32 @@ export default function CalendarDayView({
                         }}
                         aria-hidden="true"
                     >
-                        <div className="relative" style={{ height: totalHeight }}>
-                            {Array.from({ length: hourCount + 1 }, (_, index) => {
-                                const hour = startHour + index;
+                        <div
+                            className="relative"
+                            style={{ height: totalHeight }}
+                        >
+                            {Array.from(
+                                { length: hourCount + 1 },
+                                (_, index) => {
+                                    const hour = startHour + index;
 
-                                return (
-                                    <span
-                                        key={hour}
-                                        className={`absolute right-3 -translate-y-1/2 text-[11px] tabular-nums ${
-                                            index === 0
-                                                ? "font-bold text-brand-navy"
-                                                : "font-semibold text-ink-muted"
-                                        }`}
-                                        style={{ top: index * HOUR_HEIGHT }}
-                                    >
-                                        {formatTime(hour * 60)}
-                                    </span>
-                                );
-                            })}
+                                    return (
+                                        <span
+                                            key={hour}
+                                            className={`absolute right-3 -translate-y-1/2 text-[11px] tabular-nums ${
+                                                index === 0
+                                                    ? "font-bold text-brand-navy"
+                                                    : "font-semibold text-ink-muted"
+                                            }`}
+                                            style={{
+                                                top: index * HOUR_HEIGHT,
+                                            }}
+                                        >
+                                            {formatTime(hour * 60)}
+                                        </span>
+                                    );
+                                },
+                            )}
                         </div>
                     </div>
 
@@ -360,43 +429,60 @@ export default function CalendarDayView({
                             paddingBottom: TIMELINE_PADDING,
                         }}
                     >
-                        <div className="relative" style={{ height: totalHeight }}>
+                        <div
+                            className="relative"
+                            style={{ height: totalHeight }}
+                        >
                             {/* Hour lines */}
-                            {Array.from({ length: hourCount + 1 }, (_, index) => (
-                                <div
-                                    key={`hour-${index}`}
-                                    aria-hidden="true"
-                                    className={`absolute left-0 right-0 border-t ${
-                                        index === 0
-                                            ? "border-t-2 border-black/25"
-                                            : "border-black/[0.07]"
-                                    }`}
-                                    style={{ top: index * HOUR_HEIGHT }}
-                                />
-                            ))}
+                            {Array.from(
+                                { length: hourCount + 1 },
+                                (_, index) => (
+                                    <div
+                                        key={`hour-${index}`}
+                                        aria-hidden="true"
+                                        className={`absolute left-0 right-0 border-t ${
+                                            index === 0
+                                                ? "border-t-2 border-black/25"
+                                                : "border-black/[0.07]"
+                                        }`}
+                                        style={{
+                                            top: index * HOUR_HEIGHT,
+                                        }}
+                                    />
+                                ),
+                            )}
 
                             {/* Half-hour lines */}
-                            {Array.from({ length: hourCount }, (_, index) => (
-                                <div
-                                    key={`half-${index}`}
-                                    aria-hidden="true"
-                                    className="absolute left-0 right-0 border-t border-dashed border-black/[0.035]"
-                                    style={{
-                                        top: index * HOUR_HEIGHT + HOUR_HEIGHT / 2,
-                                    }}
-                                />
-                            ))}
+                            {Array.from(
+                                { length: hourCount },
+                                (_, index) => (
+                                    <div
+                                        key={`half-${index}`}
+                                        aria-hidden="true"
+                                        className="absolute left-0 right-0 border-t border-dashed border-black/[0.035]"
+                                        style={{
+                                            top:
+                                                index * HOUR_HEIGHT +
+                                                HOUR_HEIGHT / 2,
+                                        }}
+                                    />
+                                ),
+                            )}
 
                             {/* Events */}
                             <div role="list" aria-label="Eventos do dia">
                                 {positionedEvents.map((item) => {
                                     const { event } = item;
-                                    const style = EVENT_STYLES[event.kind];
+
+                                    const cancelled = isCancelled(item);
+                                    const style = getEventStyle(item);
                                     const Icon = EVENT_ICONS[event.kind];
 
                                     const top = minuteToY(item.start);
+
                                     const height = Math.max(
-                                        ((item.end - item.start) / 60) * HOUR_HEIGHT,
+                                        ((item.end - item.start) / 60) *
+                                            HOUR_HEIGHT,
                                         MIN_EVENT_HEIGHT,
                                     );
 
@@ -421,13 +507,27 @@ export default function CalendarDayView({
                                         >
                                             <button
                                                 type="button"
-                                                onClick={() => onSelectEvent(event.source)}
+                                                onClick={() =>
+                                                    onSelectEvent(event.source)
+                                                }
                                                 aria-label={getAriaLabel(item)}
-                                                title={`${event.title} · ${KIND_LABELS[event.kind]}`}
+                                                title={
+                                                    cancelled
+                                                        ? `${event.title} · Cancelada`
+                                                        : `${event.title} · ${KIND_LABELS[event.kind]}`
+                                                }
                                                 className={`relative block h-full w-full overflow-hidden rounded-md border-l-[3px] text-left transition-colors hover:brightness-[0.98] ${FOCUS_RING} ${style.container} ${
-                                                    item.continuesBefore ? "rounded-t-none" : ""
-                                                } ${item.continuesAfter ? "rounded-b-none" : ""} ${
-                                                    compact ? "px-2 py-0.5" : "px-2.5 py-1.5"
+                                                    item.continuesBefore
+                                                        ? "rounded-t-none"
+                                                        : ""
+                                                } ${
+                                                    item.continuesAfter
+                                                        ? "rounded-b-none"
+                                                        : ""
+                                                } ${
+                                                    compact
+                                                        ? "px-2 py-0.5"
+                                                        : "px-2.5 py-1.5"
                                                 }`}
                                             >
                                                 {item.continuesBefore && (
@@ -437,6 +537,7 @@ export default function CalendarDayView({
                                                         className={`absolute right-1 top-0.5 ${style.time}`}
                                                     />
                                                 )}
+
                                                 {item.continuesAfter && (
                                                     <ChevronDown
                                                         size={12}
@@ -446,12 +547,13 @@ export default function CalendarDayView({
                                                 )}
 
                                                 {compact ? (
-                                                    <span className="flex h-full items-center gap-1.5 truncate pr-3 text-xs leading-4">
+                                                    <span className="flex h-full min-w-0 items-center gap-1.5 truncate pr-3 text-xs leading-4">
                                                         <Icon
                                                             size={11}
                                                             aria-hidden="true"
                                                             className={`shrink-0 ${style.time}`}
                                                         />
+
                                                         <span
                                                             className={`shrink-0 text-[10px] font-medium tabular-nums ${style.time}`}
                                                         >
@@ -459,22 +561,32 @@ export default function CalendarDayView({
                                                                 ? "…"
                                                                 : formatTime(item.start)}
                                                         </span>
+
                                                         <span
-                                                            className={`truncate font-semibold ${style.title}`}
+                                                            className={`min-w-0 truncate font-semibold ${style.title} ${
+                                                                cancelled
+                                                                    ? "line-through decoration-neutral-400"
+                                                                    : ""
+                                                            }`}
                                                         >
                                                             {event.title}
                                                         </span>
                                                     </span>
                                                 ) : (
                                                     <>
-                                                        <span className="flex items-center gap-1.5 pr-3 text-xs font-semibold leading-4">
+                                                        <span className="flex min-w-0 items-center gap-1.5 pr-3 text-xs font-semibold leading-4">
                                                             <Icon
                                                                 size={12}
                                                                 aria-hidden="true"
                                                                 className={`shrink-0 ${style.time}`}
                                                             />
+
                                                             <span
-                                                                className={`truncate ${style.title}`}
+                                                                className={`min-w-0 truncate ${style.title} ${
+                                                                    cancelled
+                                                                        ? "line-through decoration-neutral-400"
+                                                                        : ""
+                                                                }`}
                                                             >
                                                                 {event.title}
                                                             </span>
@@ -483,24 +595,35 @@ export default function CalendarDayView({
                                                         <span
                                                             className={`mt-0.5 flex items-center gap-1 text-[10px] font-medium tabular-nums ${style.time}`}
                                                         >
-                                                            <Clock3 size={11} aria-hidden="true" />
+                                                            <Clock3
+                                                                size={11}
+                                                                aria-hidden="true"
+                                                            />
                                                             {getRangeLabel(item)}
                                                         </span>
 
-                                                        {detailed && event.location && (
-                                                            <span
-                                                                className={`mt-1 flex items-center gap-1 truncate text-[10px] ${style.time}`}
-                                                            >
-                                                                <MapPin
-                                                                    size={10}
-                                                                    aria-hidden="true"
-                                                                    className="shrink-0"
-                                                                />
-                                                                <span className="truncate">
-                                                                    {event.location}
-                                                                </span>
+                                                        {cancelled && (
+                                                            <span className="mt-1 block truncate text-[9px] font-bold uppercase tracking-wide text-neutral-500">
+                                                                Cancelada
                                                             </span>
                                                         )}
+
+                                                        {!cancelled &&
+                                                            detailed &&
+                                                            event.location && (
+                                                                <span
+                                                                    className={`mt-1 flex items-center gap-1 truncate text-[10px] ${style.time}`}
+                                                                >
+                                                                    <MapPin
+                                                                        size={10}
+                                                                        aria-hidden="true"
+                                                                        className="shrink-0"
+                                                                    />
+                                                                    <span className="truncate">
+                                                                        {event.location}
+                                                                    </span>
+                                                                </span>
+                                                            )}
                                                     </>
                                                 )}
                                             </button>
@@ -514,7 +637,9 @@ export default function CalendarDayView({
                                 <div
                                     aria-hidden="true"
                                     className="pointer-events-none absolute left-0 right-0 z-20"
-                                    style={{ top: minuteToY(nowMinutes) }}
+                                    style={{
+                                        top: minuteToY(nowMinutes),
+                                    }}
                                 >
                                     <span className="absolute -left-1 -top-[5px] h-2.5 w-2.5 rounded-full bg-red-500" />
                                     <div className="h-px bg-red-500" />
@@ -525,10 +650,11 @@ export default function CalendarDayView({
                                 <div className="absolute inset-0 flex items-center justify-center">
                                     <div className="text-center">
                                         <p className="text-sm font-medium text-ink-muted">
-                                            Sem eventos agendados
+                                            Sem eventos para este dia
                                         </p>
+
                                         <p className="mt-1 text-xs text-ink-faint">
-                                            Não existem eventos para este dia
+                                            Não existem eventos registados nesta data
                                         </p>
                                     </div>
                                 </div>

@@ -38,6 +38,11 @@ export type CalendarEvent = {
     created_at: string;
     updated_at: string;
 
+    status: "scheduled" | "cancelled";
+    cancelled_at: string | null;
+    cancelled_by: string | null;
+    cancellation_reason: string | null;
+
     participant_ids?: string[];
     client_ids?: string[];
     supplier_ids?: string[];
@@ -109,7 +114,11 @@ const EVENT_COLUMNS = `
     client_id,
     created_by,
     created_at,
-    updated_at
+    updated_at,
+    status,
+    cancelled_at,
+    cancelled_by,
+    cancellation_reason
 `;
 
 type SupabaseServerClient = Awaited<
@@ -606,6 +615,7 @@ export async function getCalendarEvents(options?: {
                 ...event,
 
                 event_type: event.event_type as EventType,
+                status: event.status as CalendarEvent["status"],
 
                 project: event.project_id
                     ? projectMap.get(event.project_id) ?? null
@@ -739,6 +749,7 @@ export async function getCalendarEvent(
     return {
         ...event,
         event_type: event.event_type as EventType,
+        status: event.status as CalendarEvent["status"],
     };
 }
 

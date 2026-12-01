@@ -326,6 +326,10 @@ function getPositionedEvents(
 /* -------------------------------------------------------------------------- */
 
 function getEventStyle(event: CalendarEvent) {
+  if (event.status === "cancelled") {
+    return "border-l-neutral-400 bg-neutral-100 text-neutral-500";
+  }
+
   const source = getSource(event);
 
   switch (source) {
@@ -475,17 +479,44 @@ export default function CalendarWeekView({
               >
                 {day.allDayEvents
                   .slice(0, 4)
-                  .map((event) => (
-                    <button
-                      key={getEventIdentity(event)}
-                      type="button"
-                      onClick={() => onSelectEvent(event)}
-                      title={getEventLabel(event)}
-                      className={`w-full truncate rounded-md border-l-[3px] px-1.5 py-1 text-left text-[10px] font-semibold leading-4 transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#BD9655] ${getEventStyle(event)}`}
-                    >
-                      {getEventLabel(event)}
-                    </button>
-                  ))}
+                  .map((event) => {
+                    const isCancelled = event.status === "cancelled";
+
+                    return (
+                      <button
+                        key={getEventIdentity(event)}
+                        type="button"
+                        onClick={() => onSelectEvent(event)}
+                        title={
+                          isCancelled
+                            ? `${getEventLabel(event)} — Cancelada`
+                            : getEventLabel(event)
+                        }
+                        aria-label={
+                          isCancelled
+                            ? `${getEventLabel(event)}, cancelada`
+                            : getEventLabel(event)
+                        }
+                        className={`flex w-full min-w-0 items-center gap-1 truncate rounded-md border-l-[3px] px-1.5 py-1 text-left text-[10px] font-semibold leading-4 transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#BD9655] ${getEventStyle(event)}`}
+                      >
+                        <span
+                          className={`min-w-0 flex-1 truncate ${
+                            isCancelled
+                              ? "line-through decoration-neutral-400"
+                              : ""
+                          }`}
+                        >
+                          {getEventLabel(event)}
+                        </span>
+
+                        {isCancelled && (
+                          <span className="shrink-0 text-[8px] font-bold uppercase tracking-wide text-neutral-500">
+                            Cancelada
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
 
                 {day.allDayEvents.length > 4 && (
                   <span className="px-1 text-[10px] font-medium text-neutral-600">
@@ -593,14 +624,23 @@ export default function CalendarWeekView({
                   const left = width * item.column;
 
                   const timeLabel = `${formatTime(item.start)} – ${formatTime(item.end)}`;
+                  const isCancelled = item.event.status === "cancelled";
 
                   return (
                     <button
                       key={getEventIdentity(item.event)}
                       type="button"
                       onClick={() => onSelectEvent(item.event)}
-                      title={`${getEventLabel(item.event)} · ${timeLabel}`}
-                      aria-label={`${getEventLabel(item.event)}, ${timeLabel}`}
+                      title={
+                        isCancelled
+                          ? `${getEventLabel(item.event)} — ${timeLabel} — Cancelada`
+                          : `${getEventLabel(item.event)} · ${timeLabel}`
+                      }
+                      aria-label={
+                        isCancelled
+                          ? `${getEventLabel(item.event)}, ${timeLabel}, cancelada`
+                          : `${getEventLabel(item.event)}, ${timeLabel}`
+                      }
                       className={`absolute z-10 overflow-hidden rounded-md border-l-[3px] px-1.5 py-1 text-left text-[10px] leading-tight transition-opacity hover:opacity-80 focus:outline-none focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-[#BD9655] ${getEventStyle(item.event)}`}
                       style={{
                         top,
@@ -609,13 +649,25 @@ export default function CalendarWeekView({
                         width: `calc(${width}% - 4px)`,
                       }}
                     >
-                      <span className="block truncate font-semibold">
+                      <span
+                        className={`block truncate font-semibold ${
+                          isCancelled
+                            ? "line-through decoration-neutral-400"
+                            : ""
+                        }`}
+                      >
                         {getEventLabel(item.event)}
                       </span>
 
                       {height >= 38 && (
                         <span className="mt-1 block truncate text-[9px] font-medium opacity-80">
                           {timeLabel}
+                        </span>
+                      )}
+
+                      {isCancelled && height >= 38 && (
+                        <span className="mt-1 block truncate text-[9px] font-bold uppercase tracking-wide text-neutral-500">
+                          Cancelada
                         </span>
                       )}
                     </button>

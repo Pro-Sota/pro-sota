@@ -488,13 +488,15 @@ export function useCalendar({
   /* Today's events                                                          */
   /* ---------------------------------------------------------------------- */
 
-  const todayEvents = useMemo(
-    () =>
-      filteredEvents.filter((event) =>
+const todayEvents = useMemo(
+  () =>
+    filteredEvents.filter(
+      (event) =>
+        event.status !== "cancelled" &&
         isEventOnDate(event, todayKey),
-      ),
-    [filteredEvents, todayKey],
-  );
+    ),
+  [filteredEvents, todayKey],
+);
 
   /* ---------------------------------------------------------------------- */
   /* Next seven days                                                         */

@@ -77,7 +77,11 @@ type ParticipantCategory = "team" | "clients" | "suppliers";
 /* Constants                                                                  */
 /* -------------------------------------------------------------------------- */
 
-const ADMIN_ROLE_IDS = new Set(["1", "admin"]);
+const ADMIN_ROLE_IDS = new Set([
+  "1",
+  "admin",
+  "superadmin",
+]);
 
 const EVENT_LABELS: Record<string, string> = {
   meeting: "Reunião",
@@ -243,22 +247,40 @@ export default function ViewEventModal({
 
   const dialogRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const cancelButtonRef = useRef<HTMLButtonElement>(null);
+  const cancellationReasonRef = useRef<HTMLTextAreaElement>(null);
 
   const isBusy = isDeleting || isCancelling;
+
+  /* ------------------------------------------------------------------------ */
+  /* Focus management                                                         */
+  /* ------------------------------------------------------------------------ */
 
   useEffect(() => {
     if (!open) return;
 
     closeButtonRef.current?.focus();
+  }, [open, event?.event_id]);
+
+  useEffect(() => {
+    if (!open || !showCancelConfirmation) return;
+
+    cancellationReasonRef.current?.focus();
+  }, [open, showCancelConfirmation]);
+
+  /* ------------------------------------------------------------------------ */
+  /* Keyboard handling                                                        */
+  /* ------------------------------------------------------------------------ */
+
+  useEffect(() => {
+    if (!open) return;
 
     function handleKeyDown(keyboardEvent: KeyboardEvent) {
       if (keyboardEvent.key === "Escape") {
         if (isBusy) return;
 
         if (showCancelConfirmation) {
-          setShowCancelConfirmation(false);
-          setCancellationReason("");
-          setCancelError(null);
+          closeCancelConfirmation();
           return;
         }
 
@@ -311,6 +333,10 @@ export default function ViewEventModal({
     onCloseAction,
   ]);
 
+  /* ------------------------------------------------------------------------ */
+  /* Reset state                                                              */
+  /* ------------------------------------------------------------------------ */
+
   useEffect(() => {
     if (!open) {
       setIsDeleting(false);
@@ -351,8 +377,10 @@ export default function ViewEventModal({
     !isCancelled &&
     Boolean(onEditAction);
 
+  // Cancelled records are retained for historical purposes.
   const canDelete =
     canManage &&
+    !isCancelled &&
     Boolean(onDeleteAction);
 
   const canCancel =
@@ -360,8 +388,12 @@ export default function ViewEventModal({
     isMeeting &&
     isScheduled;
 
+  /* ------------------------------------------------------------------------ */
+  /* Actions                                                                  */
+  /* ------------------------------------------------------------------------ */
+
   async function handleDelete() {
-    if (!onDeleteAction || !canManage || isBusy) return;
+    if (!onDeleteAction || !canDelete || isBusy) return;
 
     const confirmed = await toast.confirm({
       title: "Eliminar evento",
@@ -401,7 +433,7 @@ export default function ViewEventModal({
     try {
       const result = await cancelCalendarMeetingAction(
         selectedEvent.event_id,
-        cancellationReason,
+        cancellationReason.trim(),
       );
 
       if (!result.success) {
@@ -449,7 +481,19 @@ export default function ViewEventModal({
     setShowCancelConfirmation(false);
     setCancellationReason("");
     setCancelError(null);
+
+    requestAnimationFrame(() => {
+      cancelButtonRef.current?.focus();
+    });
   }
+
+  const cancellationStatusMessage = isMeeting
+    ? "Esta reunião foi cancelada"
+    : "Este evento foi cancelado";
+
+  /* ------------------------------------------------------------------------ */
+  /* Render                                                                   */
+  /* ------------------------------------------------------------------------ */
 
   return (
     <div
@@ -529,7 +573,7 @@ export default function ViewEventModal({
             <div className="rounded-xl border border-red-200 bg-red-50 p-4">
               <div className="flex items-center gap-2 text-sm font-semibold text-red-800">
                 <Ban className="h-4 w-4" />
-                Esta reunião foi cancelada
+                {cancellationStatusMessage}
               </div>
 
               {selectedEvent.cancelled_at && (
@@ -545,6 +589,7 @@ export default function ViewEventModal({
                   <p className="text-xs font-semibold uppercase tracking-wide text-red-700">
                     Motivo do cancelamento
                   </p>
+
                   <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-5 text-red-800">
                     {selectedEvent.cancellation_reason}
                   </p>
@@ -727,6 +772,7 @@ export default function ViewEventModal({
                 </label>
 
                 <textarea
+                  ref={cancellationReasonRef}
                   id="cancellation-reason"
                   value={cancellationReason}
                   onChange={(changeEvent) =>
@@ -814,6 +860,7 @@ export default function ViewEventModal({
 
             {canCancel && !showCancelConfirmation && (
               <button
+                ref={cancelButtonRef}
                 type="button"
                 onClick={openCancelConfirmation}
                 disabled={isBusy}
