@@ -1,4 +1,3 @@
-
 "use client";
 
 import type { CalendarEvent } from "../types";
@@ -9,9 +8,17 @@ type Props = {
   todayKey: string;
   selectedDate: string | null;
   events: CalendarEvent[];
+  /** Rows reserved at the top for multi-day range bars drawn by MonthView. */
+  laneCount?: number;
+  /** Range events that did not fit in the visible lanes, added to the "+N" counter. */
+  extraCount?: number;
   onSelectDate: (date: string) => void;
   onSelectEvent?: (event: CalendarEvent) => void;
 };
+
+// Must match LANE_HEIGHT + LANE_GAP in month_view.tsx.
+const LANE_SLOT = 22;
+const MAX_VISIBLE = 3;
 
 function getDateKey(date: Date) {
   const year = date.getFullYear();
@@ -25,7 +32,7 @@ function getSource(event: CalendarEvent) {
   return event.source || event.type;
 }
 
-function getEventStyle(event: CalendarEvent) {
+export function getEventStyle(event: CalendarEvent) {
   if (event.status === "cancelled") {
     return "border-l-2 border-neutral-400 bg-neutral-100 text-neutral-500";
   }
@@ -60,6 +67,8 @@ export default function CalendarDay({
   todayKey,
   selectedDate,
   events,
+  laneCount = 0,
+  extraCount = 0,
   onSelectDate,
   onSelectEvent,
 }: Props) {
@@ -72,15 +81,16 @@ export default function CalendarDay({
   const isToday = dateKey === todayKey;
   const isSelected = dateKey === selectedDate;
 
-  const MAX_VISIBLE = 3;
+  // Range bars take up room, so show fewer single-day events beneath them.
+  const maxVisible = Math.max(MAX_VISIBLE - laneCount, 1);
 
-  const visibleEvents = events.slice(0, MAX_VISIBLE);
-  const remainingCount = Math.max(events.length - MAX_VISIBLE, 0);
+  const visibleEvents = events.slice(0, maxVisible);
+  const remainingCount = Math.max(events.length - maxVisible, 0) + extraCount;
 
   return (
     <div
       className={[
-        "min-h-[115px] min-w-0 border-r border-b border-black/[0.06] p-1.5 transition-colors sm:p-2",
+        "min-h-[96px] min-w-0 p-2 transition-colors sm:min-h-[115px]",
         isSelected
           ? "bg-[#002950]/[0.025]"
           : !isCurrentMonth
@@ -91,7 +101,7 @@ export default function CalendarDay({
       <button
         type="button"
         onClick={() => onSelectDate(dateKey)}
-        className="mb-2 flex w-full items-center rounded-sm text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#BD9655]"
+        className="mb-1 flex w-full items-center rounded-sm text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#BD9655]"
         aria-label={`Selecionar ${date.toLocaleDateString("pt-PT", {
           day: "numeric",
           month: "long",
@@ -114,6 +124,11 @@ export default function CalendarDay({
           {date.getDate()}
         </span>
       </button>
+
+      {/* Space where MonthView draws the range bars. */}
+      {laneCount > 0 && (
+        <div aria-hidden style={{ height: laneCount * LANE_SLOT }} />
+      )}
 
       <div className="space-y-1">
         {visibleEvents.map((event) => {
