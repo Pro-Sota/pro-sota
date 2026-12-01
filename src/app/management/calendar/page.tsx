@@ -162,6 +162,12 @@ export default async function CalendarPage() {
             end_at: event.end_at ?? event.start_at,
             all_day: event.all_day,
 
+            // Preserve cancellation status and metadata.
+            status: event.status,
+            cancelled_at: event.cancelled_at,
+            cancelled_by: event.cancelled_by,
+            cancellation_reason: event.cancellation_reason,
+
             participant_ids: event.participant_ids ?? [],
             client_ids: event.client_ids ?? [],
             supplier_ids: event.supplier_ids ?? [],

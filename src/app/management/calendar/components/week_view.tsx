@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useMemo } from "react";
@@ -18,12 +17,29 @@ type PositionedEvent = {
   end: number;
   column: number;
   columns: number;
+  continuesBefore: boolean;
+  continuesAfter: boolean;
+};
+
+type AllDaySegment = {
+  event: CalendarEvent;
+  startCol: number;
+  endCol: number;
+  lane: number;
+  continuesBefore: boolean;
+  continuesAfter: boolean;
 };
 
 const START_HOUR = 8;
 const END_HOUR = 17;
 const HOUR_HEIGHT = 80;
 const TIME_ZONE = "Africa/Luanda";
+
+const GRID_COLUMNS = "68px repeat(7, minmax(0, 1fr))";
+const ALL_DAY_MAX_LANES = 4;
+const ALL_DAY_LANE_HEIGHT = 24;
+const ALL_DAY_LANE_GAP = 4;
+const ALL_DAY_PADDING = 8;
 
 const hourLabels = Array.from(
   { length: END_HOUR - START_HOUR + 1 },
@@ -83,12 +99,7 @@ function getTimeInLuanda(value?: string | null): number | null {
     const hour = Number(match[1]);
     const minute = Number(match[2]);
 
-    if (
-      hour >= 0 &&
-      hour <= 23 &&
-      minute >= 0 &&
-      minute <= 59
-    ) {
+    if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
       return hour * 60 + minute;
     }
 
@@ -103,13 +114,8 @@ function getTimeInLuanda(value?: string | null): number | null {
 
   const parts = timeFormatter.formatToParts(parsed);
 
-  const hour = Number(
-    parts.find((part) => part.type === "hour")?.value,
-  );
-
-  const minute = Number(
-    parts.find((part) => part.type === "minute")?.value,
-  );
+  const hour = Number(parts.find((part) => part.type === "hour")?.value);
+  const minute = Number(parts.find((part) => part.type === "minute")?.value);
 
   if (!Number.isFinite(hour) || !Number.isFinite(minute)) {
     return null;
@@ -155,18 +161,11 @@ function getEventIdentity(event: CalendarEvent): string {
 }
 
 function isAllDayEvent(event: CalendarEvent): boolean {
-  return Boolean(
-    event.all_day ||
-      (!event.time && !event.start_at),
-  );
+  return Boolean(event.all_day || (!event.time && !event.start_at));
 }
 
 function getEventStartDate(event: CalendarEvent): string {
-  return getEventDate(
-    event.startDate ||
-      event.start_at ||
-      event.date,
-  );
+  return getEventDate(event.startDate || event.start_at || event.date);
 }
 
 function getEventEndDate(event: CalendarEvent): string {
@@ -180,10 +179,7 @@ function getEventEndDate(event: CalendarEvent): string {
 }
 
 function getEventStartMinute(event: CalendarEvent): number | null {
-  return (
-    getTimeInLuanda(event.time) ??
-    getTimeInLuanda(event.start_at)
-  );
+  return getTimeInLuanda(event.time) ?? getTimeInLuanda(event.start_at);
 }
 
 function getEventEndMinute(event: CalendarEvent): number | null {
@@ -232,13 +228,8 @@ function getPositionedEvents(
       const isFirstDay = eventStartDate === dateKey;
       const isLastDay = eventEndDate === dateKey;
 
-      let start = isFirstDay
-        ? getEventStartMinute(event)
-        : dayStart;
-
-      let end = isLastDay
-        ? getEventEndMinute(event)
-        : dayEnd;
+      let start = isFirstDay ? getEventStartMinute(event) : dayStart;
+      let end = isLastDay ? getEventEndMinute(event) : dayEnd;
 
       if (start === null) return null;
 
@@ -259,16 +250,12 @@ function getPositionedEvents(
         end,
         column: 0,
         columns: 1,
+        continuesBefore: !isFirstDay,
+        continuesAfter: !isLastDay,
       };
     })
-    .filter(
-      (event): event is PositionedEvent =>
-        event !== null,
-    )
-    .sort(
-      (a, b) =>
-        a.start - b.start || b.end - a.end,
-    );
+    .filter((event): event is PositionedEvent => event !== null)
+    .sort((a, b) => a.start - b.start || b.end - a.end);
 
   const groups: PositionedEvent[][] = [];
 
@@ -276,10 +263,7 @@ function getPositionedEvents(
   let groupEnd = -1;
 
   for (const event of timedEvents) {
-    if (
-      currentGroup.length === 0 ||
-      event.start < groupEnd
-    ) {
+    if (currentGroup.length === 0 || event.start < groupEnd) {
       currentGroup.push(event);
       groupEnd = Math.max(groupEnd, event.end);
     } else {
@@ -297,9 +281,7 @@ function getPositionedEvents(
     const columnEnds: number[] = [];
 
     for (const event of group) {
-      let column = columnEnds.findIndex(
-        (end) => end <= event.start,
-      );
+      let column = columnEnds.findIndex((end) => end <= event.start);
 
       if (column === -1) {
         column = columnEnds.length;
@@ -319,6 +301,83 @@ function getPositionedEvents(
   }
 
   return timedEvents;
+}
+
+/**
+ * All-day events (single or multi-day) become bars that span the day columns
+ * they cover. Overlapping bars are stacked in lanes.
+ */
+function getAllDaySegments(
+  dates: Date[],
+  eventsByDate: Map<string, CalendarEvent[]>,
+) {
+  const keys = dates.map(getDateKey);
+
+  const unique = new Map<string, { event: CalendarEvent; foundKey: string }>();
+
+  keys.forEach((key) => {
+    (eventsByDate.get(key) ?? []).forEach((event) => {
+      if (!isAllDayEvent(event)) return;
+
+      const id = getEventIdentity(event);
+
+      if (!unique.has(id)) unique.set(id, { event, foundKey: key });
+    });
+  });
+
+  const first = keys[0];
+  const last = keys[keys.length - 1];
+
+  const ranges = Array.from(unique.values())
+    .map(({ event, foundKey }) => {
+      const start = getEventStartDate(event) || foundKey;
+      const rawEnd = getEventEndDate(event) || start;
+
+      return { event, start, end: rawEnd < start ? start : rawEnd };
+    })
+    .filter((range) => range.start <= last && range.end >= first)
+    .sort(
+      (a, b) => a.start.localeCompare(b.start) || b.end.localeCompare(a.end),
+    );
+
+  const laneEnds: number[] = [];
+  const segments: AllDaySegment[] = [];
+  const hiddenByCol = Array<number>(keys.length).fill(0);
+
+  ranges.forEach((range) => {
+    const startCol = Math.max(
+      keys.findIndex((key) => key >= range.start),
+      0,
+    );
+    const endCol = keys.filter((key) => key <= range.end).length - 1;
+
+    if (endCol < startCol) return;
+
+    let lane = laneEnds.findIndex((end) => end < startCol);
+    if (lane === -1) lane = laneEnds.length;
+
+    if (lane >= ALL_DAY_MAX_LANES) {
+      for (let col = startCol; col <= endCol; col++) hiddenByCol[col] += 1;
+
+      return;
+    }
+
+    laneEnds[lane] = endCol;
+    segments.push({
+      event: range.event,
+      startCol,
+      endCol,
+      lane,
+      continuesBefore: range.start < first,
+      continuesAfter: range.end > last,
+    });
+  });
+
+  const hasHidden = hiddenByCol.some((count) => count > 0);
+  const laneCount = laneEnds.length;
+  const rows = Math.max(laneCount + (hasHidden ? 1 : 0), 1);
+
+  return { segments, hiddenByCol, rows, hasHidden, laneCount };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -384,7 +443,6 @@ export default function CalendarWeekView({
         return {
           date,
           dateKey,
-          allDayEvents: events.filter(isAllDayEvent),
           positionedEvents: getPositionedEvents(events, dateKey),
           today: isToday(date),
           selected: selectedDate === dateKey,
@@ -393,19 +451,17 @@ export default function CalendarWeekView({
     [dates, eventsByDate, selectedDate],
   );
 
-  const allDayRowHeight = useMemo(() => {
-    const maximum = Math.max(
-      1,
-      ...dayData.map((day) =>
-        Math.min(day.allDayEvents.length, 4),
-      ),
-    );
+  const allDay = useMemo(
+    () => getAllDaySegments(dates, eventsByDate),
+    [dates, eventsByDate],
+  );
 
-    return maximum * 30 + 16;
-  }, [dayData]);
+  const allDayHeight =
+    allDay.rows * ALL_DAY_LANE_HEIGHT +
+    (allDay.rows - 1) * ALL_DAY_LANE_GAP +
+    ALL_DAY_PADDING * 2;
 
-  const totalHeight =
-    (END_HOUR - START_HOUR) * HOUR_HEIGHT;
+  const totalHeight = (END_HOUR - START_HOUR) * HOUR_HEIGHT;
 
   return (
     <div className="w-full min-w-0 overflow-hidden rounded-xl border border-neutral-200 bg-white">
@@ -435,9 +491,7 @@ export default function CalendarWeekView({
                 >
                   <span
                     className={`text-[11px] font-semibold uppercase tracking-wide ${
-                      day.today
-                        ? "text-[#BD9655]"
-                        : "text-neutral-600"
+                      day.today ? "text-[#BD9655]" : "text-neutral-600"
                     }`}
                   >
                     {formatDay(day.date)}
@@ -459,72 +513,123 @@ export default function CalendarWeekView({
             ))}
           </div>
 
-          {/* All-day events */}
+          {/* All-day events: bars span the days they cover */}
           <div
-            className="grid grid-cols-[68px_repeat(7,minmax(0,1fr))] border-b border-neutral-200"
-            style={{ minHeight: allDayRowHeight }}
+            className="relative border-b border-neutral-200"
+            style={{ minHeight: allDayHeight }}
           >
-            <div className="flex items-start justify-center border-r border-neutral-100 px-1 py-3">
-              <span className="text-center text-[10px] font-semibold leading-4 text-neutral-500">
-                Dia todo
-              </span>
+            {/* Column backgrounds and dividers */}
+            <div
+              aria-hidden
+              className="absolute inset-0 grid"
+              style={{ gridTemplateColumns: GRID_COLUMNS }}
+            >
+              <div className="flex items-start justify-center border-r border-neutral-100 px-1 py-3">
+                <span className="text-center text-[10px] font-semibold leading-4 text-neutral-500">
+                  Dia todo
+                </span>
+              </div>
+
+              {dayData.map((day) => (
+                <div
+                  key={day.dateKey}
+                  className={`border-r border-neutral-100 last:border-r-0 ${
+                    day.selected ? "bg-[#002950]/[0.025]" : ""
+                  }`}
+                />
+              ))}
             </div>
 
-            {dayData.map((day) => (
-              <div
-                key={day.dateKey}
-                className={`flex flex-col gap-1 border-r border-neutral-100 p-1.5 last:border-r-0 ${
-                  day.selected ? "bg-[#002950]/[0.025]" : ""
-                }`}
-              >
-                {day.allDayEvents
-                  .slice(0, 4)
-                  .map((event) => {
-                    const isCancelled = event.status === "cancelled";
+            {/* Bars */}
+            <div
+              className="relative grid"
+              style={{
+                gridTemplateColumns: GRID_COLUMNS,
+                gridTemplateRows: `repeat(${allDay.rows}, ${ALL_DAY_LANE_HEIGHT}px)`,
+                rowGap: ALL_DAY_LANE_GAP,
+                paddingTop: ALL_DAY_PADDING,
+                paddingBottom: ALL_DAY_PADDING,
+              }}
+            >
+              {allDay.segments.map((seg) => {
+                const isCancelled = seg.event.status === "cancelled";
 
-                    return (
-                      <button
-                        key={getEventIdentity(event)}
-                        type="button"
-                        onClick={() => onSelectEvent(event)}
-                        title={
-                          isCancelled
-                            ? `${getEventLabel(event)} — Cancelada`
-                            : getEventLabel(event)
-                        }
-                        aria-label={
-                          isCancelled
-                            ? `${getEventLabel(event)}, cancelada`
-                            : getEventLabel(event)
-                        }
-                        className={`flex w-full min-w-0 items-center gap-1 truncate rounded-md border-l-[3px] px-1.5 py-1 text-left text-[10px] font-semibold leading-4 transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#BD9655] ${getEventStyle(event)}`}
-                      >
-                        <span
-                          className={`min-w-0 flex-1 truncate ${
-                            isCancelled
-                              ? "line-through decoration-neutral-400"
-                              : ""
-                          }`}
-                        >
-                          {getEventLabel(event)}
-                        </span>
+                return (
+                  <button
+                    key={getEventIdentity(seg.event)}
+                    type="button"
+                    onClick={() => onSelectEvent(seg.event)}
+                    title={
+                      isCancelled
+                        ? `${getEventLabel(seg.event)} — Cancelada`
+                        : getEventLabel(seg.event)
+                    }
+                    aria-label={
+                      isCancelled
+                        ? `${getEventLabel(seg.event)}, cancelada`
+                        : getEventLabel(seg.event)
+                    }
+                    className={[
+                      "flex min-w-0 items-center gap-1 overflow-hidden border-l-[3px] px-1.5 text-left text-[10px] font-semibold leading-4 transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#BD9655]",
+                      seg.continuesBefore ? "" : "rounded-l-md",
+                      seg.continuesAfter ? "" : "rounded-r-md",
+                      getEventStyle(seg.event),
+                    ].join(" ")}
+                    style={{
+                      gridColumn: `${seg.startCol + 2} / ${seg.endCol + 3}`,
+                      gridRow: seg.lane + 1,
+                      marginLeft: seg.continuesBefore ? 0 : 4,
+                      marginRight: seg.continuesAfter ? 0 : 4,
+                      // The accent stripe marks the real start of the range only.
+                      borderLeftWidth: seg.continuesBefore ? 0 : undefined,
+                    }}
+                  >
+                    {seg.continuesBefore && (
+                      <span aria-hidden className="shrink-0 opacity-60">
+                        ‹
+                      </span>
+                    )}
 
-                        {isCancelled && (
-                          <span className="shrink-0 text-[8px] font-bold uppercase tracking-wide text-neutral-500">
-                            Cancelada
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
+                    <span
+                      className={`min-w-0 flex-1 truncate ${
+                        isCancelled
+                          ? "line-through decoration-neutral-400"
+                          : ""
+                      }`}
+                    >
+                      {getEventLabel(seg.event)}
+                    </span>
 
-                {day.allDayEvents.length > 4 && (
-                  <span className="px-1 text-[10px] font-medium text-neutral-600">
-                    +{day.allDayEvents.length - 4} eventos
-                  </span>
+                    {isCancelled && (
+                      <span className="shrink-0 text-[8px] font-bold uppercase tracking-wide text-neutral-500">
+                        Cancelada
+                      </span>
+                    )}
+
+                    {seg.continuesAfter && (
+                      <span aria-hidden className="shrink-0 opacity-60">
+                        ›
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+
+              {allDay.hasHidden &&
+                allDay.hiddenByCol.map((count, col) =>
+                  count > 0 ? (
+                    <button
+                      key={dayData[col].dateKey}
+                      type="button"
+                      onClick={() => onSelectDate(dayData[col].dateKey)}
+                      className="min-w-0 truncate px-1.5 text-left text-[10px] font-medium text-neutral-600 hover:text-[#002950] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#BD9655]"
+                      style={{ gridColumn: col + 2, gridRow: allDay.rows }}
+                    >
+                      +{count} {count === 1 ? "evento" : "eventos"}
+                    </button>
+                  ) : null,
                 )}
-              </div>
-            ))}
+            </div>
           </div>
 
           {/* Hourly schedule */}
@@ -575,8 +680,7 @@ export default function CalendarWeekView({
                 style={{ height: totalHeight }}
               >
                 {hourLabels.map((hour) => {
-                  const isBoundary =
-                    hour === START_HOUR || hour === END_HOUR;
+                  const isBoundary = hour === START_HOUR || hour === END_HOUR;
 
                   return (
                     <div
@@ -599,8 +703,7 @@ export default function CalendarWeekView({
                     className="absolute left-0 right-0 border-t border-dashed border-neutral-100"
                     style={{
                       top:
-                        (hour - START_HOUR) * HOUR_HEIGHT +
-                        HOUR_HEIGHT / 2,
+                        (hour - START_HOUR) * HOUR_HEIGHT + HOUR_HEIGHT / 2,
                     }}
                   />
                 ))}
@@ -608,12 +711,10 @@ export default function CalendarWeekView({
                 {/* Timed events */}
                 {day.positionedEvents.map((item) => {
                   const top =
-                    ((item.start - START_HOUR * 60) / 60) *
-                    HOUR_HEIGHT;
+                    ((item.start - START_HOUR * 60) / 60) * HOUR_HEIGHT;
 
                   const calculatedHeight =
-                    ((item.end - item.start) / 60) *
-                    HOUR_HEIGHT;
+                    ((item.end - item.start) / 60) * HOUR_HEIGHT;
 
                   const height = Math.min(
                     Math.max(calculatedHeight, 18),
@@ -622,6 +723,15 @@ export default function CalendarWeekView({
 
                   const width = 100 / item.columns;
                   const left = width * item.column;
+
+                  // Multi-day events touch the column edge on the side they continue,
+                  // so they read as one range across days.
+                  const leftInset =
+                    item.continuesBefore && item.column === 0 ? 0 : 2;
+                  const rightInset =
+                    item.continuesAfter && item.column === item.columns - 1
+                      ? 0
+                      : 2;
 
                   const timeLabel = `${formatTime(item.start)} – ${formatTime(item.end)}`;
                   const isCancelled = item.event.status === "cancelled";
@@ -641,22 +751,42 @@ export default function CalendarWeekView({
                           ? `${getEventLabel(item.event)}, ${timeLabel}, cancelada`
                           : `${getEventLabel(item.event)}, ${timeLabel}`
                       }
-                      className={`absolute z-10 overflow-hidden rounded-md border-l-[3px] px-1.5 py-1 text-left text-[10px] leading-tight transition-opacity hover:opacity-80 focus:outline-none focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-[#BD9655] ${getEventStyle(item.event)}`}
+                      className={[
+                        "absolute z-10 overflow-hidden border-l-[3px] px-1.5 py-1 text-left text-[10px] leading-tight transition-opacity hover:opacity-80 focus:outline-none focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-[#BD9655]",
+                        item.continuesBefore ? "" : "rounded-l-md",
+                        item.continuesAfter ? "" : "rounded-r-md",
+                        getEventStyle(item.event),
+                      ].join(" ")}
                       style={{
                         top,
                         height,
-                        left: `calc(${left}% + 2px)`,
-                        width: `calc(${width}% - 4px)`,
+                        left: `calc(${left}% + ${leftInset}px)`,
+                        width: `calc(${width}% - ${leftInset + rightInset}px)`,
+                        borderLeftWidth: item.continuesBefore ? 0 : undefined,
                       }}
                     >
-                      <span
-                        className={`block truncate font-semibold ${
-                          isCancelled
-                            ? "line-through decoration-neutral-400"
-                            : ""
-                        }`}
-                      >
-                        {getEventLabel(item.event)}
+                      <span className="flex items-center gap-1">
+                        {item.continuesBefore && (
+                          <span aria-hidden className="shrink-0 opacity-60">
+                            ‹
+                          </span>
+                        )}
+
+                        <span
+                          className={`min-w-0 flex-1 truncate font-semibold ${
+                            isCancelled
+                              ? "line-through decoration-neutral-400"
+                              : ""
+                          }`}
+                        >
+                          {getEventLabel(item.event)}
+                        </span>
+
+                        {item.continuesAfter && (
+                          <span aria-hidden className="shrink-0 opacity-60">
+                            ›
+                          </span>
+                        )}
                       </span>
 
                       {height >= 38 && (

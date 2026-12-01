@@ -307,7 +307,7 @@ export function useCalendar({
   );
 
   /* ---------------------------------------------------------------------- */
-  /* Selected date                                                           */
+  /* Selected date                                                          */
   /* ---------------------------------------------------------------------- */
 
   function setSelectedDate(date: string | null) {
@@ -333,7 +333,7 @@ export function useCalendar({
   }, [selectedDate, currentDate]);
 
   /* ---------------------------------------------------------------------- */
-  /* Month grid                                                              */
+  /* Month grid                                                             */
   /* ---------------------------------------------------------------------- */
 
   const calendarDays = useMemo(() => {
@@ -357,7 +357,7 @@ export function useCalendar({
   }, [currentDate]);
 
   /* ---------------------------------------------------------------------- */
-  /* Visible dates                                                           */
+  /* Visible dates                                                          */
   /* ---------------------------------------------------------------------- */
 
   const visibleDates = useMemo(() => {
@@ -378,7 +378,7 @@ export function useCalendar({
   }, [view, anchorDate, calendarDays]);
 
   /* ---------------------------------------------------------------------- */
-  /* Unified events                                                          */
+  /* Unified events                                                         */
   /* ---------------------------------------------------------------------- */
 
   const allEvents = useMemo(() => {
@@ -397,7 +397,7 @@ export function useCalendar({
   }, [events, rangeEvents]);
 
   /* ---------------------------------------------------------------------- */
-  /* Filtering                                                               */
+  /* Filtering                                                              */
   /* ---------------------------------------------------------------------- */
 
   const filteredEvents = useMemo(() => {
@@ -412,7 +412,7 @@ export function useCalendar({
   }, [allEvents, activeFilter, search]);
 
   /* ---------------------------------------------------------------------- */
-  /* Events grouped by date                                                  */
+  /* Events grouped by date                                                 */
   /* ---------------------------------------------------------------------- */
 
   const eventsByDate = useMemo(() => {
@@ -441,7 +441,7 @@ export function useCalendar({
   }, [filteredEvents]);
 
   /* ---------------------------------------------------------------------- */
-  /* Selected events                                                         */
+  /* Selected events                                                        */
   /* ---------------------------------------------------------------------- */
 
   const selectedEvents = useMemo(() => {
@@ -451,7 +451,7 @@ export function useCalendar({
   }, [eventsByDate, selectedDate]);
 
   /* ---------------------------------------------------------------------- */
-  /* Monthly events                                                          */
+  /* Monthly events                                                         */
   /* ---------------------------------------------------------------------- */
 
   const monthEvents = useMemo(() => {
@@ -485,21 +485,19 @@ export function useCalendar({
   }, [currentDate, filteredEvents]);
 
   /* ---------------------------------------------------------------------- */
-  /* Today's events                                                          */
+  /* Today's events                                                         */
   /* ---------------------------------------------------------------------- */
 
-const todayEvents = useMemo(
-  () =>
-    filteredEvents.filter(
-      (event) =>
-        event.status !== "cancelled" &&
+  const todayEvents = useMemo(
+    () =>
+      filteredEvents.filter((event) =>
         isEventOnDate(event, todayKey),
-    ),
-  [filteredEvents, todayKey],
-);
+      ),
+    [filteredEvents, todayKey],
+  );
 
   /* ---------------------------------------------------------------------- */
-  /* Next seven days                                                         */
+  /* Next seven days                                                        */
   /* ---------------------------------------------------------------------- */
 
   const nextSevenDaysKey = useMemo(
@@ -524,7 +522,7 @@ const todayEvents = useMemo(
   );
 
   /* ---------------------------------------------------------------------- */
-  /* Upcoming deadlines                                                      */
+  /* Upcoming deadlines                                                     */
   /* ---------------------------------------------------------------------- */
 
   const upcomingDeadlines = useMemo(
@@ -548,7 +546,7 @@ const todayEvents = useMemo(
   );
 
   /* ---------------------------------------------------------------------- */
-  /* Upcoming events                                                         */
+  /* Upcoming events                                                        */
   /* ---------------------------------------------------------------------- */
 
   const upcomingEvents = useMemo(
@@ -565,7 +563,7 @@ const todayEvents = useMemo(
   );
 
   /* ---------------------------------------------------------------------- */
-  /* Current week summary                                                    */
+  /* Current week summary                                                   */
   /* ---------------------------------------------------------------------- */
 
   const weekStart = useMemo(
@@ -622,7 +620,7 @@ const todayEvents = useMemo(
   );
 
   /* ---------------------------------------------------------------------- */
-  /* Labels                                                                  */
+  /* Labels                                                                 */
   /* ---------------------------------------------------------------------- */
 
   const monthLabel = useMemo(
@@ -688,7 +686,7 @@ const todayEvents = useMemo(
   }, [view, anchorDate, monthLabel]);
 
   /* ---------------------------------------------------------------------- */
-  /* Navigation                                                              */
+  /* Navigation                                                             */
   /* ---------------------------------------------------------------------- */
 
   function changePeriod(amount: number) {
@@ -740,7 +738,7 @@ const todayEvents = useMemo(
   }
 
   /* ---------------------------------------------------------------------- */
-  /* Return                                                                  */
+  /* Return                                                                 */
   /* ---------------------------------------------------------------------- */
 
   return {
