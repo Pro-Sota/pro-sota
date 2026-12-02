@@ -14,12 +14,9 @@ type PhasePayload = {
   project_id: string;
   name: string;
   description: string | null;
-  status: PhaseStatus;
   planned_start: string | null;
   planned_end: string | null;
-  actual_start: string | null;
-  actual_end: string | null;
-  sort_order: number | null;
+  sort_order: number;
 };
 
 async function getSupabase() {
@@ -38,11 +35,8 @@ export async function savePhase(
       .update({
         name: payload.name,
         description: payload.description,
-        status: payload.status,
         planned_start: payload.planned_start,
         planned_end: payload.planned_end,
-        actual_start: payload.actual_start,
-        actual_end: payload.actual_end,
         sort_order: payload.sort_order,
       })
       .eq("phase_id", phaseId)

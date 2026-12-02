@@ -1,6 +1,7 @@
+
 "use client";
 
-import { Plus, Search, X } from "lucide-react";
+import { Search, X, Check } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import type { TaskMember } from "../types";
@@ -22,11 +23,13 @@ export default function TaskMembers({
   onAdd,
   onRemove,
 }: TaskMembersProps) {
-  const [isAdding, setIsAdding] = useState(false);
   const [search, setSearch] = useState("");
+  const [isFocused, setIsFocused] = useState(false);
 
   const filteredMembers = useMemo(() => {
     const query = search.trim().toLowerCase();
+
+    if (!query) return [];
 
     return availableMembers
       .filter(
@@ -37,10 +40,6 @@ export default function TaskMembers({
           ),
       )
       .filter((member) => {
-        if (!query) {
-          return true;
-        }
-
         const name =
           `${member.firstName ?? ""} ${member.lastName ?? ""}`
             .trim()
@@ -51,20 +50,37 @@ export default function TaskMembers({
       .slice(0, 6);
   }, [availableMembers, members, search]);
 
-  function handleToggleAdd() {
-    setIsAdding((current) => {
-      if (current) {
-        setSearch("");
-      }
-
-      return !current;
-    });
-  }
+  const showSuggestions =
+    isFocused && search.trim().length > 0;
 
   function handleSelect(member: TaskMember) {
     onAdd(member);
     setSearch("");
-    setIsAdding(false);
+  }
+
+  function handleKeyDown(
+    event: React.KeyboardEvent<HTMLInputElement>,
+  ) {
+    if (
+      event.key === "Enter" &&
+      filteredMembers.length > 0
+    ) {
+      event.preventDefault();
+      handleSelect(filteredMembers[0]);
+    }
+
+    if (event.key === "Escape") {
+      setSearch("");
+      setIsFocused(false);
+    }
+
+    if (
+      event.key === "Backspace" &&
+      !search &&
+      members.length > 0
+    ) {
+      onRemove(members[members.length - 1].profileId);
+    }
   }
 
   return (
@@ -81,55 +97,99 @@ export default function TaskMembers({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleToggleAdd}
-          aria-label={
-            isAdding
-              ? "Fechar pesquisa de membros"
-              : "Adicionar membro"
-          }
-          title={
-            isAdding
-              ? "Fechar pesquisa"
-              : "Adicionar membro"
-          }
-          className={`flex h-7 w-7 items-center justify-center rounded-lg border transition ${
-            isAdding
-              ? "border-gray-300 bg-gray-100 text-gray-800"
-              : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50 hover:text-slate-800"
-          }`}
-        >
-          {isAdding ? (
-            <X className="h-3.5 w-3.5" />
-          ) : (
-            <Plus className="h-3.5 w-3.5" />
-          )}
-        </button>
+        <span className="text-xs font-medium text-slate-500">
+          {members.length} atribuídos
+        </span>
       </div>
 
-      {/* Add member */}
-      {isAdding && (
-        <div className="relative">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+      {/* Searchable multi-select */}
+      <div className="relative">
+        <div
+          className={`flex min-h-[44px] flex-wrap items-center gap-2 rounded-xl border bg-white px-3 py-2 transition ${
+            isFocused
+              ? "border-gray-400 ring-2 ring-gray-100"
+              : "border-gray-200"
+          }`}
+        >
+          <Search
+            className="h-4 w-4 shrink-0 text-gray-400"
+            aria-hidden="true"
+          />
 
-            <input
-              type="text"
-              value={search}
-              onChange={(event) =>
-                setSearch(event.target.value)
-              }
-              autoFocus
-              placeholder="Pesquisar membro..."
-              aria-label="Pesquisar membro"
-              className="w-full rounded-xl border border-gray-200 bg-white py-2.5 pl-9 pr-3 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-gray-400 focus:ring-2 focus:ring-gray-100"
-            />
-          </div>
+          {/* Selected members */}
+          {members.map((member) => {
+            const name =
+              `${member.firstName ?? ""} ${member.lastName ?? ""}`
+                .trim();
 
-          {filteredMembers.length > 0 ? (
-            <div className="mt-2 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg">
-              {filteredMembers.map((member) => {
+            return (
+              <span
+                key={member.profileId}
+                className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 py-1 pl-1.5 pr-1 text-xs font-medium text-slate-700"
+              >
+                <span
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold text-white ${getAvatarColor()}`}
+                >
+                  {getInitials(
+                    member.firstName,
+                    member.lastName,
+                  )}
+                </span>
+
+                <span className="max-w-[130px] truncate">
+                  {name || "Membro"}
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    onRemove(member.profileId)
+                  }
+                  aria-label={`Remover ${name || "membro"}`}
+                  title={`Remover ${name || "membro"}`}
+                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-slate-400 transition hover:bg-white hover:text-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-400"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            );
+          })}
+
+          {/* Search input */}
+          <input
+            type="text"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={showSuggestions}
+            aria-controls="task-member-suggestions"
+            autoComplete="off"
+            value={search}
+            onChange={(event) =>
+              setSearch(event.target.value)
+            }
+            onFocus={() => setIsFocused(true)}
+            onBlur={() => setIsFocused(false)}
+            onKeyDown={handleKeyDown}
+            placeholder={
+              members.length > 0
+                ? "Adicionar membro..."
+                : "Pesquisar membro..."
+            }
+            aria-label="Pesquisar e adicionar membros"
+            className="min-w-[130px] flex-1 border-0 bg-transparent py-1 text-sm text-gray-900 outline-none placeholder:text-gray-400 focus:ring-0"
+          />
+        </div>
+
+        {/* Suggestions */}
+        {showSuggestions && (
+          <div
+            id="task-member-suggestions"
+            role="listbox"
+            aria-label="Membros disponíveis"
+            className="absolute left-0 right-0 top-full z-30 mt-2 max-h-60 overflow-y-auto rounded-xl border border-gray-200 bg-white py-1 shadow-lg"
+          >
+            {filteredMembers.length > 0 ? (
+              filteredMembers.map((member) => {
                 const name =
                   `${member.firstName ?? ""} ${member.lastName ?? ""}`
                     .trim();
@@ -138,13 +198,16 @@ export default function TaskMembers({
                   <button
                     key={member.profileId}
                     type="button"
-                    onClick={() =>
-                      handleSelect(member)
+                    role="option"
+                    aria-selected={false}
+                    onMouseDown={(event) =>
+                      event.preventDefault()
                     }
-                    className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition hover:bg-gray-50"
+                    onClick={() => handleSelect(member)}
+                    className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition hover:bg-gray-50 focus-visible:bg-gray-50 focus-visible:outline-none"
                   >
                     <span
-                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold text-white ${getAvatarColor()}`}
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold text-white ${getAvatarColor()}`}
                     >
                       {getInitials(
                         member.firstName,
@@ -158,69 +221,28 @@ export default function TaskMembers({
                       </span>
                     </span>
 
-                    <Plus className="h-4 w-4 shrink-0 text-gray-400" />
+                    <Check className="h-4 w-4 shrink-0 text-gray-400" />
                   </button>
                 );
-              })}
-            </div>
-          ) : (
-            <div className="mt-2 rounded-xl border border-gray-200 bg-gray-50 px-3 py-3 text-center text-xs text-gray-400">
-              {search.trim()
-                ? "Nenhum membro encontrado."
-                : availableMembers.length === 0
+              })
+            ) : (
+              <p className="px-4 py-4 text-center text-xs text-gray-500">
+                {availableMembers.length === 0
                   ? "Nenhum membro disponível."
-                  : "Todos os membros já foram atribuídos."}
-            </div>
-          )}
-        </div>
-      )}
+                  : members.length === availableMembers.length
+                    ? "Todos os membros já foram atribuídos."
+                    : "Nenhum membro encontrado."}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
 
-      {/* Assigned members */}
-      {members.length === 0 ? (
-        <p className="text-sm text-slate-400">
-          Sem membros atribuídos.
-        </p>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          {members.map((member) => {
-            const name =
-              `${member.firstName ?? ""} ${member.lastName ?? ""}`
-                .trim();
-
-            return (
-              <span
-                key={member.profileId}
-                className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-2 py-1"
-              >
-                <span
-                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold text-white ${getAvatarColor()}`}
-                >
-                  {getInitials(
-                    member.firstName,
-                    member.lastName,
-                  )}
-                </span>
-
-                <span className="max-w-40 truncate text-xs font-medium text-slate-700">
-                  {name || "Membro"}
-                </span>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    onRemove(member.profileId)
-                  }
-                  aria-label={`Remover ${name || "membro"}`}
-                  title={`Remover ${name || "membro"}`}
-                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-red-50 hover:text-red-500"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
-            );
-          })}
-        </div>
-      )}
+      {/* Helper */}
+      <p className="text-xs text-slate-400">
+        Pesquise pelo nome e seleccione os membros que pretende
+        atribuir à tarefa. Pode adicionar vários.
+      </p>
     </div>
   );
 }

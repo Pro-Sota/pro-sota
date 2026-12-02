@@ -4,19 +4,18 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { X, Loader2, Save } from "lucide-react";
+
 import { savePhaseStage } from "@/actions/phase_stages";
 import type { Database } from "@/app/lib/supabase/models";
 
-
-type StageStatus = "not_started" | "in_progress" | "completed";
+/* -------------------------------------------------------------------------- */
+/* Types                                                                      */
+/* -------------------------------------------------------------------------- */
 
 type StageRow =
   Database["public"]["Tables"]["phase_stages"]["Row"];
 
 type Stage = Omit<StageRow, "weight">;
-
-
-
 
 type Props = {
   projectId: string;
@@ -26,35 +25,18 @@ type Props = {
   onSaved?: () => void;
 };
 
-function normalizeStageStatus(status: string): StageStatus {
-  switch (status) {
-    case "in_progress":
-    case "completed":
-    case "not_started":
-      return status;
-    default:
-      return "not_started";
-  }
-}
-type SaveResult = {
-  success: boolean;
-  error?: string;
-  stageId?: string;
-};
-
-const STATUS_OPTIONS: {
-  value: StageStatus;
-  label: string;
-}[] = [
-    { value: "not_started", label: "Por iniciar" },
-    { value: "in_progress", label: "Em curso" },
-    { value: "completed", label: "Concluído" },
-  ];
+/* -------------------------------------------------------------------------- */
+/* Constants                                                                  */
+/* -------------------------------------------------------------------------- */
 
 const inputClass =
-  "w-full rounded-lg border border-gray-200 px-3 py-2.5 text-sm outline-none transition focus:border-[#BD9655] focus:ring-2 focus:ring-[#BD9655]/10 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:opacity-70";
+  "w-full rounded-lg border border-gray-200 px-3 py-2.5 text-sm text-gray-900 outline-none transition focus:border-[#BD9655] focus:ring-2 focus:ring-[#BD9655]/10 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:opacity-70";
 
 const labelClass = "mb-2 block text-sm font-medium text-gray-700";
+
+/* -------------------------------------------------------------------------- */
+/* Helpers                                                                    */
+/* -------------------------------------------------------------------------- */
 
 function toDateInput(value: string | null | undefined): string {
   if (!value) return "";
@@ -69,6 +51,10 @@ function getErrorMessage(error: unknown): string {
   return "Não foi possível guardar a etapa. Tente novamente.";
 }
 
+/* -------------------------------------------------------------------------- */
+/* Component                                                                  */
+/* -------------------------------------------------------------------------- */
+
 export function StageModal({
   projectId,
   phaseId,
@@ -82,23 +68,11 @@ export function StageModal({
   const [description, setDescription] = useState(
     stage?.description ?? "",
   );
-  const [status, setStatus] = useState<StageStatus>(
-    normalizeStageStatus(stage?.status ?? "not_started"),
-  );
-  const [progress, setProgress] = useState(
-    String(stage?.progress ?? 0),
-  );
   const [plannedStart, setPlannedStart] = useState(
     toDateInput(stage?.planned_start),
   );
   const [plannedEnd, setPlannedEnd] = useState(
     toDateInput(stage?.planned_end),
-  );
-  const [actualStart, setActualStart] = useState(
-    toDateInput(stage?.actual_start),
-  );
-  const [actualEnd, setActualEnd] = useState(
-    toDateInput(stage?.actual_end),
   );
   const [sortOrder, setSortOrder] = useState(
     String(stage?.sort_order ?? 0),
@@ -107,20 +81,23 @@ export function StageModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  // Reset the form if the modal is reused for a different stage.
+  /* ------------------------------------------------------------------------ */
+  /* Reset form when modal is reused                                          */
+  /* ------------------------------------------------------------------------ */
+
   useEffect(() => {
     setName(stage?.name ?? "");
     setDescription(stage?.description ?? "");
-    setStatus(normalizeStageStatus(stage?.status ?? "not_started"));
-    setProgress(String(stage?.progress ?? 0));
     setPlannedStart(toDateInput(stage?.planned_start));
     setPlannedEnd(toDateInput(stage?.planned_end));
-    setActualStart(toDateInput(stage?.actual_start));
-    setActualEnd(toDateInput(stage?.actual_end));
     setSortOrder(String(stage?.sort_order ?? 0));
     setError("");
     setSaving(false);
   }, [stage, phaseId]);
+
+  /* ------------------------------------------------------------------------ */
+  /* Submit                                                                   */
+  /* ------------------------------------------------------------------------ */
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -141,15 +118,8 @@ export function StageModal({
       return;
     }
 
-    const parsedProgress = Number(progress);
-
-    if (
-      progress.trim() === "" ||
-      !Number.isFinite(parsedProgress) ||
-      parsedProgress < 0 ||
-      parsedProgress > 100
-    ) {
-      setError("O progresso deve estar entre 0 e 100.");
+    if (cleanName.length > 150) {
+      setError("O nome da etapa não pode exceder 150 caracteres.");
       return;
     }
 
@@ -173,44 +143,25 @@ export function StageModal({
       return;
     }
 
-    if (actualStart && actualEnd && actualStart > actualEnd) {
-      setError(
-        "O início real não pode ser posterior ao fim real.",
-      );
-      return;
-    }
-
-    // A completed stage should always have 100% progress.
-    const finalProgress =
-      status === "completed" ? 100 : parsedProgress;
-
     setSaving(true);
 
     try {
-      const result = (await savePhaseStage({
+      const result = await savePhaseStage({
         projectId,
         phaseId,
         stageId: stage?.stage_id ?? null,
         name: cleanName,
         description: description.trim() || null,
-        status,
-        progress: finalProgress,
         planned_start: plannedStart || null,
         planned_end: plannedEnd || null,
-        actual_start: actualStart || null,
-        actual_end: actualEnd || null,
         sort_order: parsedSortOrder,
-      })) as SaveResult;
+      });
 
-      if (!result?.success) {
-        setError(
-          result?.error ||
-          "Não foi possível guardar a etapa. Verifique os dados e tente novamente.",
-        );
+      if (!result.success) {
+        setError(result.error);
         return;
       }
 
-      // Notify the parent so it can refresh the server-rendered data.
       onSaved?.();
       onClose();
     } catch (err: unknown) {
@@ -219,6 +170,10 @@ export function StageModal({
       setSaving(false);
     }
   }
+
+  /* ------------------------------------------------------------------------ */
+  /* Render                                                                   */
+  /* ------------------------------------------------------------------------ */
 
   return (
     <div
@@ -236,6 +191,7 @@ export function StageModal({
         aria-describedby="stage-modal-description"
         className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white shadow-xl"
       >
+        {/* Header */}
         <div className="flex items-start justify-between border-b border-gray-200 px-6 py-5">
           <div>
             <h2
@@ -249,7 +205,7 @@ export function StageModal({
               id="stage-modal-description"
               className="mt-1 text-sm text-gray-500"
             >
-              Defina uma etapa desta fase e o seu progresso.
+              Defina a etapa e o seu período de execução previsto.
             </p>
           </div>
 
@@ -266,6 +222,7 @@ export function StageModal({
 
         <form onSubmit={handleSubmit} noValidate>
           <div className="space-y-5 px-6 py-6">
+            {/* Name */}
             <div>
               <label htmlFor="stage-name" className={labelClass}>
                 Nome da etapa
@@ -278,12 +235,13 @@ export function StageModal({
                 onChange={(event) => setName(event.target.value)}
                 placeholder="Ex.: Desenvolvimento do projecto"
                 required
-                maxLength={200}
+                maxLength={150}
                 disabled={saving}
                 className={inputClass}
               />
             </div>
 
+            {/* Description */}
             <div>
               <label htmlFor="stage-description" className={labelClass}>
                 Descrição
@@ -293,9 +251,7 @@ export function StageModal({
                 id="stage-description"
                 name="description"
                 value={description}
-                onChange={(event) =>
-                  setDescription(event.target.value)
-                }
+                onChange={(event) => setDescription(event.target.value)}
                 rows={3}
                 maxLength={5000}
                 placeholder="Descrição opcional..."
@@ -304,58 +260,7 @@ export function StageModal({
               />
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label htmlFor="stage-status" className={labelClass}>
-                  Estado
-                </label>
-
-                <select
-                  id="stage-status"
-                  name="status"
-                  value={status}
-                  onChange={(event) => {
-                    const nextStatus = event.target.value as StageStatus;
-                    setStatus(nextStatus);
-
-                    if (nextStatus === "completed") {
-                      setProgress("100");
-                    }
-                  }}
-                  disabled={saving}
-                  className={inputClass}
-                >
-                  {STATUS_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label htmlFor="stage-progress" className={labelClass}>
-                  Progresso (%)
-                </label>
-
-                <input
-                  id="stage-progress"
-                  name="progress"
-                  type="number"
-                  min={0}
-                  max={100}
-                  step="any"
-                  value={progress}
-                  onChange={(event) =>
-                    setProgress(event.target.value)
-                  }
-                  required
-                  disabled={saving || status === "completed"}
-                  className={inputClass}
-                />
-              </div>
-            </div>
-
+            {/* Planned dates */}
             <div>
               <h3 className="mb-3 text-sm font-medium text-gray-900">
                 Planeamento
@@ -408,58 +313,7 @@ export function StageModal({
               </div>
             </div>
 
-            <div>
-              <h3 className="mb-3 text-sm font-medium text-gray-900">
-                Execução
-              </h3>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="stage-actual-start"
-                    className={labelClass}
-                  >
-                    Início real
-                  </label>
-
-                  <input
-                    id="stage-actual-start"
-                    name="actual_start"
-                    type="date"
-                    value={actualStart}
-                    max={actualEnd || undefined}
-                    onChange={(event) =>
-                      setActualStart(event.target.value)
-                    }
-                    disabled={saving}
-                    className={inputClass}
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="stage-actual-end"
-                    className={labelClass}
-                  >
-                    Fim real
-                  </label>
-
-                  <input
-                    id="stage-actual-end"
-                    name="actual_end"
-                    type="date"
-                    value={actualEnd}
-                    min={actualStart || undefined}
-                    onChange={(event) =>
-                      setActualEnd(event.target.value)
-                    }
-                    disabled={saving}
-                    className={inputClass}
-                  />
-                </div>
-              </div>
-            </div>
-
+            {/* Order */}
             <div>
               <label htmlFor="stage-sort-order" className={labelClass}>
                 Ordem
@@ -485,6 +339,7 @@ export function StageModal({
               </p>
             </div>
 
+            {/* Error */}
             {error && (
               <div
                 role="alert"
@@ -496,6 +351,7 @@ export function StageModal({
             )}
           </div>
 
+          {/* Footer */}
           <div className="flex justify-end gap-3 border-t border-gray-200 bg-gray-50 px-6 py-4">
             <button
               type="button"
@@ -522,9 +378,7 @@ export function StageModal({
               ) : (
                 <>
                   <Save className="h-4 w-4" aria-hidden="true" />
-                  {editing
-                    ? "Guardar alterações"
-                    : "Adicionar etapa"}
+                  {editing ? "Guardar alterações" : "Adicionar etapa"}
                 </>
               )}
             </button>

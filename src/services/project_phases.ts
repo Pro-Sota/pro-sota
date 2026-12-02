@@ -19,7 +19,7 @@ export type SaveTaskInput = {
   description: string | null;
   startDate: string | null;
   dueDate: string | null;
-  position: number;
+  memberIds: string[];
 };
 
 /* -------------------------------------------------------------------------- */
@@ -82,12 +82,6 @@ export async function saveTask(input: SaveTaskInput) {
 
   if (title.length > 200) {
     throw new Error("O título não pode exceder 200 caracteres.");
-  }
-
-  if (!Number.isInteger(input.position) || input.position < 0) {
-    throw new Error(
-      "A ordem deve ser um número inteiro igual ou superior a zero.",
-    );
   }
 
   validateDate(input.startDate, "início");
@@ -167,7 +161,6 @@ export async function saveTask(input: SaveTaskInput) {
     description: input.description?.trim() || null,
     start_date: input.startDate,
     due_date: input.dueDate,
-    position: input.position,
     updated_at: new Date().toISOString(),
   };
 
@@ -254,7 +247,7 @@ export async function getProjectPhaseBoard(projectId: string) {
   const supabase = await createClient();
 
   // Fetch independent project data concurrently.
-  const [phasesResult, tasksResult, milestonesResult] =
+  const [phasesResult, tasksResult, milestonesResult, employeesResult] =
     await Promise.all([
       supabase
         .from("project_phases")
@@ -273,15 +266,24 @@ export async function getProjectPhaseBoard(projectId: string) {
         .select("*")
         .eq("project_id", projectId)
         .order("date", { ascending: true }),
+
+      supabase
+        .from("profiles")
+        .select(
+          "profile_id, first_name, last_name, profile_picture, job_title, department",
+        )
+        .order("first_name", { ascending: true }),
     ]);
 
   if (phasesResult.error) throw phasesResult.error;
   if (tasksResult.error) throw tasksResult.error;
   if (milestonesResult.error) throw milestonesResult.error;
+  if (employeesResult.error) throw employeesResult.error;
 
   const phases = phasesResult.data ?? [];
   const tasks = tasksResult.data ?? [];
   const milestones = milestonesResult.data ?? [];
+  const employees = employeesResult.data ?? [];
 
   // Fetch stages only when phases exist.
   const phaseIds = phases.map((phase) => phase.phase_id);
@@ -309,6 +311,7 @@ export async function getProjectPhaseBoard(projectId: string) {
     stages,
     tasks,
     milestones,
+    employees,
   };
 }
 

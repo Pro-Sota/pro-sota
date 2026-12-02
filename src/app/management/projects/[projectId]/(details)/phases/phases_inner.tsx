@@ -27,7 +27,22 @@ type Task = Database["public"]["Tables"]["tasks"]["Row"] & {
   stage_id: string | null;
 };
 
-type Props = { phases: Phase[]; stages: Stage[]; tasks: Task[] };
+type TaskEmployee = Pick<
+  Database["public"]["Tables"]["profiles"]["Row"],
+  | "profile_id"
+  | "first_name"
+  | "last_name"
+  | "profile_picture"
+  | "job_title"
+  | "department"
+>;
+
+type Props = {
+  phases: Phase[];
+  stages: Stage[];
+  tasks: Task[];
+  employees: TaskEmployee[];
+};
 type Tab = "workspace" | "gantt";
 type StatusValue = "Completed" | "Current" | "Upcoming" | "In Review" | "Pending";
 type StatusItem = { id: string; name: string; status: StatusValue };
@@ -132,7 +147,7 @@ function StatusList({
   );
 }
 
-export default function PhasesPageInner({ phases, stages, tasks }: Props) {
+export default function PhasesPageInner({ phases, stages, tasks, employees }: Props) {
   const router = useRouter();
   const params = useParams<{ projectId: string }>();
   const projectId = params.projectId;
@@ -509,8 +524,8 @@ export default function PhasesPageInner({ phases, stages, tasks }: Props) {
           task={editingTask}
           stages={scopedStages}
           onClose={closeTaskModal}
-          onSaved={refreshAfterSave}
-        />
+          onSaved={refreshAfterSave} 
+          employees={employees}        />
       )}
     </div>
   );

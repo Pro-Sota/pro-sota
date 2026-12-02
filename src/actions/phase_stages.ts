@@ -1,23 +1,29 @@
+
 "use server";
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/app/lib/supabase/server";
-import { cookies } from "next/headers";
+
+/* -------------------------------------------------------------------------- */
+/* Types                                                                      */
+/* -------------------------------------------------------------------------- */
 
 export type StageStatus =
   | "not_started"
   | "in_progress"
   | "completed";
 
+/**
+ * Only editable stage information.
+ *
+ * Status, progress and actual dates are execution data.
+ * They must be derived from task activity, not manually edited.
+ */
 export type PhaseStageInput = {
   name: string;
   description?: string | null;
-  status?: StageStatus;
-  progress?: number;
   planned_start?: string | null;
   planned_end?: string | null;
-  actual_start?: string | null;
-  actual_end?: string | null;
   sort_order?: number;
 };
 
@@ -27,84 +33,90 @@ type ActionResult<T = unknown> =
   | { success: true; data: T }
   | { success: false; error: string };
 
+type SavePhaseStageInput = {
+  projectId: string;
+  phaseId: string;
+  stageId: string | null;
+  name: string;
+  description: string | null;
+  planned_start: string | null;
+  planned_end: string | null;
+  sort_order: number;
+};
+
+type SavePhaseStageResult =
+  | { success: true; stageId: string }
+  | { success: false; error: string };
+
+/* -------------------------------------------------------------------------- */
+/* Helpers                                                                    */
+/* -------------------------------------------------------------------------- */
+
 function fail(message: string): ActionResult<never> {
   return { success: false, error: message };
 }
 
-function normalizeDate(value?: string | null) {
+function normalizeDate(value?: string | null): string | null {
   return value?.trim() || null;
 }
 
-function validateStage(input: PhaseStageInput | PhaseStageUpdate) {
+function validateStage(
+  input: PhaseStageInput | PhaseStageUpdate,
+): string | null {
   if ("name" in input && input.name !== undefined) {
-    if (!input.name.trim()) {
+    const name = input.name.trim();
+
+    if (!name) {
       return "O nome da etapa é obrigatório.";
     }
 
-    if (input.name.trim().length > 150) {
+    if (name.length > 150) {
       return "O nome da etapa não pode exceder 150 caracteres.";
     }
-  }
-
-  if (
-    input.progress !== undefined &&
-    (!Number.isInteger(input.progress) ||
-      input.progress < 0 ||
-      input.progress > 100)
-  ) {
-    return "O progresso deve ser um número inteiro entre 0 e 100.";
-  }
-
-  if (
-    input.status !== undefined &&
-    !["not_started", "in_progress", "completed"].includes(input.status)
-  ) {
-    return "O estado da etapa é inválido.";
   }
 
   if (
     input.sort_order !== undefined &&
     (!Number.isInteger(input.sort_order) || input.sort_order < 0)
   ) {
-    return "A ordem da etapa é inválida.";
+    return "A ordem da etapa deve ser um número inteiro igual ou superior a zero.";
   }
 
-  const plannedStart = input.planned_start;
-  const plannedEnd = input.planned_end;
-  const actualStart = input.actual_start;
-  const actualEnd = input.actual_end;
+  const plannedStart = normalizeDate(input.planned_start);
+  const plannedEnd = normalizeDate(input.planned_end);
 
-  for (const date of [
-    plannedStart,
-    plannedEnd,
-    actualStart,
-    actualEnd,
-  ]) {
-    if (date !== undefined && date !== null && date !== "") {
-      if (Number.isNaN(Date.parse(date))) {
-        return "Uma das datas indicadas é inválida.";
-      }
-    }
+  if (
+    plannedStart &&
+    Number.isNaN(Date.parse(plannedStart))
+  ) {
+    return "A data prevista de início é inválida.";
   }
 
-  if (plannedStart && plannedEnd && plannedStart > plannedEnd) {
-    return "A data prevista de início não pode ser posterior à data de conclusão prevista.";
+  if (
+    plannedEnd &&
+    Number.isNaN(Date.parse(plannedEnd))
+  ) {
+    return "A data prevista de conclusão é inválida.";
   }
 
-  if (actualStart && actualEnd && actualStart > actualEnd) {
-    return "A data real de início não pode ser posterior à data real de conclusão.";
+  if (
+    plannedStart &&
+    plannedEnd &&
+    plannedStart > plannedEnd
+  ) {
+    return "A data prevista de início não pode ser posterior à data prevista de conclusão.";
   }
 
   return null;
 }
 
 async function getAuthorizedClient() {
-  const supabase =  createClient();
+  const supabase = await createClient();
 
   const {
     data: { user },
     error,
-  } = await (await supabase).auth.getUser();
+  } = await supabase.auth.getUser();
 
   if (error || !user) {
     return {
@@ -116,198 +128,264 @@ async function getAuthorizedClient() {
 }
 
 /**
- * Creates a stage inside an existing project phase.
+ * Only fields that users are allowed to edit are included here.
+ * Execution fields are deliberately excluded.
  */
+function buildStagePayload(input: PhaseStageInput | PhaseStageUpdate) {
+  const payload: Record<string, unknown> = {};
+
+  if (input.name !== undefined) {
+    payload.name = input.name.trim();
+  }
+
+  if (input.description !== undefined) {
+    payload.description = input.description?.trim() || null;
+  }
+
+  if (input.planned_start !== undefined) {
+    payload.planned_start = normalizeDate(input.planned_start);
+  }
+
+  if (input.planned_end !== undefined) {
+    payload.planned_end = normalizeDate(input.planned_end);
+  }
+
+  if (input.sort_order !== undefined) {
+    payload.sort_order = input.sort_order;
+  }
+
+  return payload;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Create stage                                                               */
+/* -------------------------------------------------------------------------- */
+
 export async function createPhaseStage(
   phaseId: string,
   input: PhaseStageInput,
 ): Promise<ActionResult> {
-  if (!phaseId) return fail("A fase do projeto é obrigatória.");
-
-  const supabase = createClient();
+  if (!phaseId) {
+    return fail("A fase do projecto é obrigatória.");
+  }
 
   const validationError = validateStage(input);
-  if (validationError) return fail(validationError);
+
+  if (validationError) {
+    return fail(validationError);
+  }
 
   const auth = await getAuthorizedClient();
-  if ("error" in auth) return fail(auth.error ?? "");
 
+  if ("error" in auth) {
+    return fail(auth.error || "Erro de autenticação.");
+  }
 
-  const { data: phase, error: phaseError } = await (await supabase)
+  const { supabase } = auth;
+
+  const { data: phase, error: phaseError } = await supabase
     .from("project_phases")
     .select("phase_id, project_id")
     .eq("phase_id", phaseId)
     .maybeSingle();
 
-  if (phaseError) return fail(phaseError.message);
-  if (!phase) return fail("A fase não existe ou não tem acesso a ela.");
+  if (phaseError) {
+    console.error("createPhaseStage phase:", phaseError.message);
+    return fail("Não foi possível verificar a fase do projecto.");
+  }
 
-  const { data, error } = await (await supabase)
+  if (!phase) {
+    return fail("A fase não existe ou não tem acesso a ela.");
+  }
+
+  const payload = {
+    phase_id: phaseId,
+    name: input.name.trim(),
+    description: input.description?.trim() || null,
+    planned_start: normalizeDate(input.planned_start),
+    planned_end: normalizeDate(input.planned_end),
+    sort_order: input.sort_order ?? 0,
+  };
+
+  const { data, error } = await supabase
     .from("phase_stages")
-    .insert({
-      phase_id: phaseId,
-      name: input.name.trim(),
-      description: input.description?.trim() || null,
-      status: input.status ?? "not_started",
-      progress: input.progress ?? 0,
-      planned_start: normalizeDate(input.planned_start),
-      planned_end: normalizeDate(input.planned_end),
-      actual_start: normalizeDate(input.actual_start),
-      actual_end: normalizeDate(input.actual_end),
-      sort_order: input.sort_order ?? 0,
-    })
+    .insert(payload)
     .select("*")
     .single();
-
   if (error) {
     console.error("createPhaseStage:", error);
-    return fail(error.message);
+    return fail("Não foi possível adicionar a etapa.");
   }
 
   revalidatePath(`/management/projects/${phase.project_id}`);
 
-  return { success: true, data };
+  return {
+    success: true,
+    data,
+  };
 }
 
-/**
- * Updates the editable fields of a stage.
- */
+/* -------------------------------------------------------------------------- */
+/* Update stage                                                               */
+/* -------------------------------------------------------------------------- */
+
 export async function updatePhaseStage(
   stageId: string,
   input: PhaseStageUpdate,
 ): Promise<ActionResult> {
-  if (!stageId) return fail("A etapa é obrigatória.");
+  if (!stageId) {
+    return fail("A etapa é obrigatória.");
+  }
 
   const validationError = validateStage(input);
-  if (validationError) return fail(validationError);
 
-  const auth = await getAuthorizedClient();
-  if ("error" in auth) return fail(auth.error ?? "");
-
-  const supabase = createClient();
-
-  const { data: stage, error: stageError } = await (await supabase)
-    .from("phase_stages")
-    .select("stage_id, phase_id")
-    .eq("stage_id", stageId)
-    .maybeSingle();
-
-  if (stageError) return fail(stageError.message);
-  if (!stage) return fail("A etapa não existe ou não tem acesso a ela.");
-
-  const { data: phase, error: phaseError } = await (await supabase)
-    .from("project_phases")
-    .select("project_id")
-    .eq("phase_id", stage.phase_id)
-    .maybeSingle();
-
-  if (phaseError) return fail(phaseError.message);
-  if (!phase) return fail("Não foi possível localizar a fase.");
-
-  const updates: PhaseStageUpdate = {};
-
-  if (input.name !== undefined) updates.name = input.name.trim();
-
-  if (input.description !== undefined) {
-    updates.description = input.description?.trim() || null;
+  if (validationError) {
+    return fail(validationError);
   }
 
-  if (input.status !== undefined) updates.status = input.status;
-  if (input.progress !== undefined) updates.progress = input.progress;
-  if (input.sort_order !== undefined) updates.sort_order = input.sort_order;
-
-  if (input.planned_start !== undefined) {
-    updates.planned_start = normalizeDate(input.planned_start);
-  }
-
-  if (input.planned_end !== undefined) {
-    updates.planned_end = normalizeDate(input.planned_end);
-  }
-
-  if (input.actual_start !== undefined) {
-    updates.actual_start = normalizeDate(input.actual_start);
-  }
-
-  if (input.actual_end !== undefined) {
-    updates.actual_end = normalizeDate(input.actual_end);
-  }
+  const updates = buildStagePayload(input);
 
   if (Object.keys(updates).length === 0) {
     return fail("Não existem alterações para guardar.");
   }
 
-  const { data, error } = await (await supabase)
+  const auth = await getAuthorizedClient();
+
+  if ("error" in auth) {
+    return fail(auth.error || "Erro de autenticação.");
+  }
+
+  const { supabase } = auth;
+
+  const { data: stage, error: stageError } = await supabase
     .from("phase_stages")
-    .update(updates)
+    .select("stage_id, phase_id")
+    .eq("stage_id", stageId)
+    .maybeSingle();
+
+  if (stageError) {
+    console.error("updatePhaseStage stage:", stageError.message);
+    return fail("Não foi possível verificar a etapa.");
+  }
+
+  if (!stage) {
+    return fail("A etapa não existe ou não tem acesso a ela.");
+  }
+
+  const { data: phase, error: phaseError } = await supabase
+    .from("project_phases")
+    .select("project_id")
+    .eq("phase_id", stage.phase_id)
+    .maybeSingle();
+
+  if (phaseError) {
+    console.error("updatePhaseStage phase:", phaseError.message);
+    return fail("Não foi possível localizar a fase.");
+  }
+
+  if (!phase) {
+    return fail("Não foi possível localizar a fase.");
+  }
+
+  const { data, error } = await supabase
+    .from("phase_stages")
+    .update({
+      ...updates,
+      updated_at: new Date().toISOString(),
+    })
     .eq("stage_id", stageId)
     .select("*")
     .maybeSingle();
 
   if (error) {
     console.error("updatePhaseStage:", error);
-    return fail(error.message);
+    return fail("Não foi possível actualizar a etapa.");
   }
 
   if (!data) {
-    return fail("A etapa não foi atualizada. Verifique as permissões.");
+    return fail("A etapa não foi actualizada. Verifique as permissões.");
   }
 
   revalidatePath(`/management/projects/${phase.project_id}`);
 
-  return { success: true, data };
+  return {
+    success: true,
+    data,
+  };
 }
 
+/* -------------------------------------------------------------------------- */
+/* Update stage status                                                        */
+/* -------------------------------------------------------------------------- */
+
 /**
- * Updates only the status and progress of a stage.
+ * Kept temporarily to avoid breaking existing imports.
+ *
+ * Stage status and progress must eventually be calculated from tasks.
+ * This action intentionally no longer permits manual updates.
+ *
+ * Remove this export after migrating all its callers.
  */
 export async function updatePhaseStageStatus(
-  stageId: string,
-  status: StageStatus,
-  progress?: number,
+  _stageId: string,
+  _status: StageStatus,
+  _progress?: number,
 ): Promise<ActionResult> {
-  const input: PhaseStageUpdate = { status };
-
-  if (progress !== undefined) input.progress = progress;
-
-  if (status === "completed" && progress === undefined) {
-    input.progress = 100;
-  }
-
-  return updatePhaseStage(stageId, input);
+  return fail(
+    "O estado e o progresso da etapa são determinados automaticamente pelas tarefas.",
+  );
 }
 
-/**
- * Deletes a stage.
- */
+/* -------------------------------------------------------------------------- */
+/* Delete stage                                                               */
+/* -------------------------------------------------------------------------- */
+
 export async function deletePhaseStage(
   stageId: string,
 ): Promise<ActionResult<{ stage_id: string }>> {
-  if (!stageId) return fail("A etapa é obrigatória.");
+  if (!stageId) {
+    return fail("A etapa é obrigatória.");
+  }
 
   const auth = await getAuthorizedClient();
-  if ("error" in auth) return fail(auth.error ?? "");
 
-  const supabase = createClient();
+  if ("error" in auth) {
+    return fail(auth.error || "Erro de autenticação.");
+  }
 
-  const { data: stage, error: stageError } = await (await supabase)
+  const { supabase } = auth;
+
+  const { data: stage, error: stageError } = await supabase
     .from("phase_stages")
     .select("stage_id, phase_id")
     .eq("stage_id", stageId)
     .maybeSingle();
 
-  if (stageError) return fail(stageError.message);
-  if (!stage) return fail("A etapa não existe ou não tem acesso a ela.");
+  if (stageError) {
+    console.error("deletePhaseStage stage:", stageError.message);
+    return fail("Não foi possível verificar a etapa.");
+  }
 
-  const { data: phase, error: phaseError } = await (await supabase)
+  if (!stage) {
+    return fail("A etapa não existe ou não tem acesso a ela.");
+  }
+
+  const { data: phase, error: phaseError } = await supabase
     .from("project_phases")
     .select("project_id")
     .eq("phase_id", stage.phase_id)
     .maybeSingle();
 
-  if (phaseError) return fail(phaseError.message);
-  if (!phase) return fail("Não foi possível localizar a fase.");
+  if (phaseError) {
+    console.error("deletePhaseStage phase:", phaseError.message);
+    return fail("Não foi possível localizar a fase.");
+  }
 
-  const { data: deleted, error } = await (await supabase)
+  if (!phase) {
+    return fail("Não foi possível localizar a fase.");
+  }
+
+  const { data: deleted, error } = await supabase
     .from("phase_stages")
     .delete()
     .eq("stage_id", stageId)
@@ -316,7 +394,7 @@ export async function deletePhaseStage(
 
   if (error) {
     console.error("deletePhaseStage:", error);
-    return fail(error.message);
+    return fail("Não foi possível eliminar a etapa.");
   }
 
   if (!deleted) {
@@ -327,113 +405,53 @@ export async function deletePhaseStage(
 
   return {
     success: true,
-    data: { stage_id: deleted.stage_id },
+    data: {
+      stage_id: deleted.stage_id,
+    },
   };
 }
 
-
-type SavePhaseStageInput = {
-  projectId: string;
-  phaseId: string;
-  stageId: string | null;
-  name: string;
-  description: string | null;
-  status: StageStatus;
-  progress: number;
-  planned_start: string | null;
-  planned_end: string | null;
-  actual_start: string | null;
-  actual_end: string | null;
-  sort_order: number;
-};
-
-type SavePhaseStageResult =
-  | { success: true; stageId: string }
-  | { success: false; error: string };
+/* -------------------------------------------------------------------------- */
+/* Save stage (StageModal)                                                    */
+/* -------------------------------------------------------------------------- */
 
 export async function savePhaseStage(
-  input: SavePhaseStageInput
+  input: SavePhaseStageInput,
 ): Promise<SavePhaseStageResult> {
-  const supabase = await createClient();
+  const auth = await getAuthorizedClient();
 
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
+  if ("error" in auth) {
     return {
       success: false,
-      error: "A sua sessão expirou. Inicie sessão novamente.",
+      error: auth.error ?? "Sessão inválida. Inicie sessão novamente.",
     };
   }
 
-  const name = input.name.trim();
+  const { supabase } = auth;
 
-  if (!name) {
+  if (!input.projectId || !input.phaseId) {
     return {
       success: false,
-      error: "O nome da etapa é obrigatório.",
+      error: "Não foi possível identificar o projecto ou a fase.",
     };
   }
 
-  if (
-    !Number.isFinite(input.progress) ||
-    input.progress < 0 ||
-    input.progress > 100
-  ) {
+  const validationError = validateStage({
+    name: input.name,
+    description: input.description,
+    planned_start: input.planned_start,
+    planned_end: input.planned_end,
+    sort_order: input.sort_order,
+  });
+
+  if (validationError) {
     return {
       success: false,
-      error: "O progresso deve estar entre 0 e 100.",
+      error: validationError,
     };
   }
 
-  if (
-    !Number.isInteger(input.sort_order) ||
-    input.sort_order < 0
-  ) {
-    return {
-      success: false,
-      error: "A ordem deve ser um número inteiro igual ou superior a zero.",
-    };
-  }
-
-  const validStatuses: StageStatus[] = [
-    "not_started",
-    "in_progress",
-    "completed",
-  ];
-
-  if (!validStatuses.includes(input.status)) {
-    return {
-      success: false,
-      error: "O estado selecionado não é válido.",
-    };
-  }
-
-  if (
-    input.planned_start &&
-    input.planned_end &&
-    input.planned_start > input.planned_end
-  ) {
-    return {
-      success: false,
-      error: "O período previsto não é válido.",
-    };
-  }
-
-  if (
-    input.actual_start &&
-    input.actual_end &&
-    input.actual_start > input.actual_end
-  ) {
-    return {
-      success: false,
-      error: "O período real não é válido.",
-    };
-  }
-
-  // Confirm that the phase belongs to the requested project.
+  // Verify that the phase belongs to the requested project.
   const { data: phase, error: phaseError } = await supabase
     .from("project_phases")
     .select("phase_id")
@@ -442,7 +460,7 @@ export async function savePhaseStage(
     .maybeSingle();
 
   if (phaseError) {
-    console.error("Phase verification failed:", phaseError.message);
+    console.error("savePhaseStage phase:", phaseError.message);
 
     return {
       success: false,
@@ -459,29 +477,25 @@ export async function savePhaseStage(
 
   const payload = {
     phase_id: input.phaseId,
-    name,
+    name: input.name.trim(),
     description: input.description?.trim() || null,
-    status: input.status,
-    progress: input.progress,
-    planned_start: input.planned_start,
-    planned_end: input.planned_end,
-    actual_start: input.actual_start,
-    actual_end: input.actual_end,
+    planned_start: normalizeDate(input.planned_start),
+    planned_end: normalizeDate(input.planned_end),
     sort_order: input.sort_order,
     updated_at: new Date().toISOString(),
   };
 
   if (input.stageId) {
-    // Updating a stage must also verify that it belongs to this phase.
-    const { data: existingStage, error: existingError } = await supabase
-      .from("phase_stages")
-      .select("stage_id")
-      .eq("stage_id", input.stageId)
-      .eq("phase_id", input.phaseId)
-      .maybeSingle();
+    const { data: existingStage, error: existingError } =
+      await supabase
+        .from("phase_stages")
+        .select("stage_id")
+        .eq("stage_id", input.stageId)
+        .eq("phase_id", input.phaseId)
+        .maybeSingle();
 
     if (existingError) {
-      console.error("Stage verification failed:", existingError.message);
+      console.error("savePhaseStage verification:", existingError.message);
 
       return {
         success: false,
@@ -505,7 +519,7 @@ export async function savePhaseStage(
       .maybeSingle();
 
     if (error) {
-      console.error("Stage update failed:", error.message);
+      console.error("savePhaseStage update:", error);
 
       return {
         success: false,
@@ -520,11 +534,12 @@ export async function savePhaseStage(
       };
     }
 
-    revalidatePath(
-      `/management/projects/${input.projectId}`
-    );
+    revalidatePath(`/management/projects/${input.projectId}`);
 
-    return { success: true, stageId: data.stage_id };
+    return {
+      success: true,
+      stageId: data.stage_id,
+    };
   }
 
   const { data, error } = await supabase
@@ -534,7 +549,7 @@ export async function savePhaseStage(
     .single();
 
   if (error) {
-    console.error("Stage insert failed:", error.message);
+    console.error("savePhaseStage insert:", error);
 
     return {
       success: false,
@@ -542,9 +557,10 @@ export async function savePhaseStage(
     };
   }
 
-  revalidatePath(
-    `/management/projects/${input.projectId}`
-  );
+  revalidatePath(`/management/projects/${input.projectId}`);
 
-  return { success: true, stageId: data.stage_id };
+  return {
+    success: true,
+    stageId: data.stage_id,
+  };
 }

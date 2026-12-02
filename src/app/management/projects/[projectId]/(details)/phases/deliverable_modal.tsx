@@ -1,10 +1,20 @@
+
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { Loader2, Save, X } from "lucide-react";
+import { useMemo, useState, type FormEvent } from "react";
+import {
+  Loader2,
+  Save,
+  X,
+  Search,
+  Check,
+} from "lucide-react";
 
 import type { Database } from "@/app/lib/supabase/models";
-import { SaveTaskInput, saveTask } from "@/services/project_phases";
+import {
+  saveTask,
+  type SaveTaskInput,
+} from "@/services/project_phases";
 
 /* -------------------------------------------------------------------------- */
 /* Types                                                                      */
@@ -12,7 +22,7 @@ import { SaveTaskInput, saveTask } from "@/services/project_phases";
 
 type TaskRow = Database["public"]["Tables"]["tasks"]["Row"];
 
-type DeliverableTask = Pick<
+export type DeliverableTask = Pick<
   TaskRow,
   | "task_id"
   | "title"
@@ -20,18 +30,30 @@ type DeliverableTask = Pick<
   | "stage_id"
   | "start_date"
   | "due_date"
-  | "position"
->;
+> & {
+  memberIds?: string[];
+};
 
-type StageOption = {
+export type StageOption = {
   stage_id: string;
   name: string;
 };
+
+export type TaskEmployee = Pick<
+  Database["public"]["Tables"]["profiles"]["Row"],
+  | "profile_id"
+  | "first_name"
+  | "last_name"
+  | "profile_picture"
+  | "job_title"
+  | "department"
+>;
 
 type Props = {
   projectId: string;
   phaseId: string;
   stages: StageOption[];
+  employees: TaskEmployee[];
   task?: DeliverableTask | null;
   onClose: () => void;
   onSaved?: () => void;
@@ -43,7 +65,7 @@ type TaskFormState = {
   stageId: string;
   startDate: string;
   dueDate: string;
-  position: string;
+  memberIds: string[];
 };
 
 type SaveTaskResult = {
@@ -58,7 +80,8 @@ type SaveTaskResult = {
 const INPUT_CLASS =
   "w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-[#BD9655] focus:ring-2 focus:ring-[#BD9655]/20 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:opacity-70";
 
-const LABEL_CLASS = "mb-2 block text-sm font-medium text-gray-700";
+const LABEL_CLASS =
+  "mb-2 block text-sm font-medium text-gray-700";
 
 /* -------------------------------------------------------------------------- */
 /* Helpers                                                                    */
@@ -79,8 +102,16 @@ function getInitialFormState(
     stageId: task?.stage_id ?? "",
     startDate: getDateInputValue(task?.start_date),
     dueDate: getDateInputValue(task?.due_date),
-    position: String(task?.position ?? 0),
+    memberIds: task?.memberIds ?? [],
   };
+}
+
+function getEmployeeName(employee: TaskEmployee) {
+  return `${employee.first_name} ${employee.last_name}`.trim();
+}
+
+function getEmployeeInitials(employee: TaskEmployee) {
+  return `${employee.first_name.charAt(0)}${employee.last_name.charAt(0)}`;
 }
 
 function getErrorMessage(error: unknown): string {
@@ -88,7 +119,7 @@ function getErrorMessage(error: unknown): string {
     return error.message;
   }
 
-  return "Não foi possível guardar o entregável. Tente novamente.";
+  return "Não foi possível guardar a tarefa. Tente novamente.";
 }
 
 /* -------------------------------------------------------------------------- */
@@ -99,6 +130,7 @@ export function DeliverableModal({
   projectId,
   phaseId,
   stages,
+  employees,
   task = null,
   onClose,
   onSaved,
@@ -109,8 +141,55 @@ export function DeliverableModal({
     getInitialFormState(task),
   );
 
+  const [search, setSearch] = useState("");
+  const [employeeSearchFocused, setEmployeeSearchFocused] =
+    useState(false);
+
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  /* ------------------------------------------------------------------------ */
+  /* Employee selection                                                      */
+  /* ------------------------------------------------------------------------ */
+
+  const selectedEmployees = useMemo(
+    () =>
+      employees.filter((employee) =>
+        form.memberIds.includes(employee.profile_id),
+      ),
+    [employees, form.memberIds],
+  );
+
+  const filteredEmployees = useMemo(() => {
+    const query = search.trim().toLowerCase();
+
+    if (!query) return [];
+
+    return employees.filter((employee) => {
+      const alreadySelected = form.memberIds.includes(
+        employee.profile_id,
+      );
+
+      if (alreadySelected) return false;
+
+      const name = getEmployeeName(employee).toLowerCase();
+      const department = (employee.department ?? "").toLowerCase();
+      const jobTitle = (employee.job_title ?? "").toLowerCase();
+
+      return (
+        name.includes(query) ||
+        department.includes(query) ||
+        jobTitle.includes(query)
+      );
+    });
+  }, [employees, form.memberIds, search]);
+
+  const showEmployeeSuggestions =
+    employeeSearchFocused && search.trim().length > 0;
+
+  /* ------------------------------------------------------------------------ */
+  /* Form helpers                                                             */
+  /* ------------------------------------------------------------------------ */
 
   function updateField<K extends keyof TaskFormState>(
     field: K,
@@ -124,11 +203,64 @@ export function DeliverableModal({
     setError("");
   }
 
-  function handleClose() {
-    if (!saving) {
-      onClose();
+  function addEmployee(profileId: string) {
+    setForm((current) => {
+      if (current.memberIds.includes(profileId)) {
+        return current;
+      }
+
+      return {
+        ...current,
+        memberIds: [...current.memberIds, profileId],
+      };
+    });
+
+    setSearch("");
+    setError("");
+  }
+
+  function removeEmployee(profileId: string) {
+    setForm((current) => ({
+      ...current,
+      memberIds: current.memberIds.filter(
+        (id) => id !== profileId,
+      ),
+    }));
+
+    setError("");
+  }
+
+  function handleEmployeeSearchKeyDown(
+    event: React.KeyboardEvent<HTMLInputElement>,
+  ) {
+    if (event.key === "Enter" && filteredEmployees.length > 0) {
+      event.preventDefault();
+      addEmployee(filteredEmployees[0].profile_id);
+    }
+
+    if (event.key === "Escape") {
+      setSearch("");
+      setEmployeeSearchFocused(false);
+    }
+
+    if (
+      event.key === "Backspace" &&
+      !search &&
+      selectedEmployees.length > 0
+    ) {
+      removeEmployee(
+        selectedEmployees[selectedEmployees.length - 1].profile_id,
+      );
     }
   }
+
+  function handleClose() {
+    if (!saving) onClose();
+  }
+
+  /* ------------------------------------------------------------------------ */
+  /* Submit                                                                   */
+  /* ------------------------------------------------------------------------ */
 
   async function handleSubmit(
     event: FormEvent<HTMLFormElement>,
@@ -148,7 +280,6 @@ export function DeliverableModal({
 
     const title = form.title.trim();
     const description = form.description.trim();
-    const position = Number(form.position);
 
     if (!title) {
       setError("O título é obrigatório.");
@@ -167,13 +298,9 @@ export function DeliverableModal({
       return;
     }
 
-    if (
-      form.position.trim() === "" ||
-      !Number.isInteger(position) ||
-      position < 0
-    ) {
+    if (form.memberIds.length === 0) {
       setError(
-        "A ordem deve ser um número inteiro igual ou superior a zero.",
+        "Seleccione pelo menos um colaborador responsável.",
       );
       return;
     }
@@ -210,20 +337,20 @@ export function DeliverableModal({
       description: description || null,
       startDate: form.startDate || null,
       dueDate: form.dueDate || null,
-      position,
+      memberIds: [...new Set(form.memberIds)],
     };
 
     setSaving(true);
 
     try {
-      const result = (await saveTask(payload)) as
-        | SaveTaskResult
-        | undefined;
+      const result = (await saveTask(
+        payload,
+      )) as SaveTaskResult | undefined;
 
       if (result?.success === false) {
         setError(
           result.error ||
-            "Não foi possível guardar o entregável.",
+            "Não foi possível guardar a tarefa.",
         );
         return;
       }
@@ -236,6 +363,10 @@ export function DeliverableModal({
       setSaving(false);
     }
   }
+
+  /* ------------------------------------------------------------------------ */
+  /* Render                                                                   */
+  /* ------------------------------------------------------------------------ */
 
   return (
     <div
@@ -260,9 +391,7 @@ export function DeliverableModal({
               id="deliverable-modal-title"
               className="text-lg font-semibold text-gray-900"
             >
-              {editing
-                ? "Editar entregável"
-                : "Novo entregável"}
+              {editing ? "Editar tarefa" : "Nova tarefa"}
             </h2>
 
             <p
@@ -270,8 +399,8 @@ export function DeliverableModal({
               className="mt-1 text-sm text-gray-500"
             >
               {editing
-                ? "Actualice os dados e o planeamento deste entregável."
-                : "Preencha os dados para adicionar um entregável à fase."}
+                ? "Actualize os dados e os colaboradores responsáveis por esta tarefa."
+                : "Defina o trabalho e os colaboradores responsáveis pela sua execução."}
             </p>
           </div>
 
@@ -286,23 +415,22 @@ export function DeliverableModal({
           </button>
         </div>
 
-        {/* Form */}
         <form
           onSubmit={handleSubmit}
           className="flex min-h-0 flex-1 flex-col"
           noValidate
         >
           <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+            {/* Workflow information */}
             {editing && (
               <div className="rounded-xl border border-blue-100 bg-blue-50 p-4">
                 <p className="text-sm font-medium text-blue-900">
-                  Estado e progresso geridos pelo fluxo de revisão
+                  Estado e aprovação geridos pelo fluxo de revisão
                 </p>
 
                 <p className="mt-1 text-xs leading-relaxed text-blue-800">
-                  O colaborador submete o entregável para revisão.
-                  O progresso só é considerado concluído depois da
-                  aprovação do revisor.
+                  Os colaboradores executam e submetem o trabalho
+                  para revisão. A tarefa só é concluída após aprovação.
                 </p>
               </div>
             )}
@@ -324,12 +452,183 @@ export function DeliverableModal({
                 onChange={(event) =>
                   updateField("title", event.target.value)
                 }
-                placeholder="Ex.: Plantas de arquitectura"
+                placeholder="Ex.: Desenvolver plantas de arquitectura"
                 required
                 maxLength={200}
                 disabled={saving}
                 className={INPUT_CLASS}
               />
+            </div>
+
+            {/* Employees */}
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <label
+                  htmlFor="employee-search"
+                  className={LABEL_CLASS.replace("mb-2 ", "")}
+                >
+                  Colaboradores responsáveis
+                  <span className="text-red-500"> *</span>
+                </label>
+
+                <span className="text-xs font-medium text-gray-500">
+                  {form.memberIds.length} seleccionados
+                </span>
+              </div>
+
+              <div className="relative">
+                {/* Search input with selected employees */}
+                <div
+                  className={`flex min-h-[46px] flex-wrap items-center gap-2 rounded-lg border bg-white px-3 py-2 transition ${
+                    employeeSearchFocused
+                      ? "border-[#BD9655] ring-2 ring-[#BD9655]/20"
+                      : "border-gray-300"
+                  } ${saving ? "cursor-not-allowed bg-gray-100 opacity-70" : ""}`}
+                >
+                  <Search
+                    size={17}
+                    className="shrink-0 text-gray-400"
+                    aria-hidden="true"
+                  />
+
+                  {selectedEmployees.map((employee) => (
+                    <span
+                      key={employee.profile_id}
+                      className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-[#BD9655]/30 bg-[#BD9655]/10 py-1 pl-1.5 pr-1 text-xs font-medium text-gray-800"
+                    >
+                      {employee.profile_picture ? (
+                        <img
+                          src={employee.profile_picture}
+                          alt=""
+                          className="h-5 w-5 shrink-0 rounded-full object-cover"
+                        />
+                      ) : (
+                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#002950] text-[9px] font-semibold text-white">
+                          {getEmployeeInitials(employee)}
+                        </span>
+                      )}
+
+                      <span className="max-w-[150px] truncate">
+                        {getEmployeeName(employee)}
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          removeEmployee(employee.profile_id)
+                        }
+                        disabled={saving}
+                        aria-label={`Remover ${getEmployeeName(employee)}`}
+                        className="rounded p-0.5 text-gray-500 transition hover:bg-white hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#002950] disabled:cursor-not-allowed"
+                      >
+                        <X size={13} aria-hidden="true" />
+                      </button>
+                    </span>
+                  ))}
+
+                  <input
+                    id="employee-search"
+                    type="text"
+                    role="combobox"
+                    aria-autocomplete="list"
+                    aria-expanded={showEmployeeSuggestions}
+                    aria-controls="employee-suggestions"
+                    autoComplete="off"
+                    value={search}
+                    onChange={(event) =>
+                      setSearch(event.target.value)
+                    }
+                    onFocus={() =>
+                      setEmployeeSearchFocused(true)
+                    }
+                    onBlur={() =>
+                      setEmployeeSearchFocused(false)
+                    }
+                    onKeyDown={handleEmployeeSearchKeyDown}
+                    placeholder={
+                      selectedEmployees.length > 0
+                        ? "Adicionar colaborador..."
+                        : "Pesquisar colaborador..."
+                    }
+                    disabled={saving}
+                    className="min-w-[150px] flex-1 border-0 bg-transparent py-1 text-sm text-gray-900 outline-none placeholder:text-gray-400 focus:ring-0 disabled:cursor-not-allowed"
+                  />
+                </div>
+
+                {/* Suggestions dropdown */}
+                {showEmployeeSuggestions && (
+                  <div
+                    id="employee-suggestions"
+                    role="listbox"
+                    aria-label="Colaboradores disponíveis"
+                    className="absolute left-0 right-0 top-full z-20 mt-2 max-h-60 overflow-y-auto rounded-xl border border-gray-200 bg-white py-1 shadow-lg"
+                  >
+                    {filteredEmployees.length > 0 ? (
+                      filteredEmployees.map((employee) => (
+                        <button
+                          key={employee.profile_id}
+                          type="button"
+                          role="option"
+                          aria-selected={false}
+                          onMouseDown={(event) =>
+                            event.preventDefault()
+                          }
+                          onClick={() =>
+                            addEmployee(employee.profile_id)
+                          }
+                          disabled={saving}
+                          className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition hover:bg-gray-50 focus-visible:bg-gray-50 focus-visible:outline-none"
+                        >
+                          {employee.profile_picture ? (
+                            <img
+                              src={employee.profile_picture}
+                              alt=""
+                              className="h-9 w-9 shrink-0 rounded-full object-cover"
+                            />
+                          ) : (
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gray-100 text-xs font-semibold text-gray-600">
+                              {getEmployeeInitials(employee)}
+                            </span>
+                          )}
+
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium text-gray-900">
+                              {getEmployeeName(employee)}
+                            </span>
+
+                            <span className="block truncate text-xs text-gray-500">
+                              {[
+                                employee.job_title,
+                                employee.department,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ") || "Colaborador"}
+                            </span>
+                          </span>
+
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-gray-400">
+                            <Check
+                              size={16}
+                              aria-hidden="true"
+                            />
+                          </span>
+                        </button>
+                      ))
+                    ) : (
+                      <p className="px-4 py-4 text-center text-sm text-gray-500">
+                        {employees.length === 0
+                          ? "Não existem colaboradores disponíveis."
+                          : "Nenhum colaborador encontrado."}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <p className="mt-1.5 text-xs text-gray-500">
+                Pesquise pelo nome, cargo ou departamento. Pode
+                adicionar vários colaboradores à mesma tarefa.
+              </p>
             </div>
 
             {/* Stage */}
@@ -365,7 +664,7 @@ export function DeliverableModal({
 
               <p className="mt-1.5 text-xs text-gray-500">
                 {stages.length > 0
-                  ? "Seleccione a etapa desta fase a que o entregável pertence."
+                  ? "Seleccione a etapa desta fase a que a tarefa pertence."
                   : "Não existem etapas disponíveis nesta fase."}
               </p>
             </div>
@@ -441,35 +740,6 @@ export function DeliverableModal({
               </div>
             </div>
 
-            {/* Position */}
-            <div>
-              <label
-                htmlFor="deliverable-position"
-                className={LABEL_CLASS}
-              >
-                Ordem de apresentação
-              </label>
-
-              <input
-                id="deliverable-position"
-                name="position"
-                type="number"
-                min={0}
-                step={1}
-                value={form.position}
-                onChange={(event) =>
-                  updateField("position", event.target.value)
-                }
-                disabled={saving}
-                required
-                className={INPUT_CLASS}
-              />
-
-              <p className="mt-1.5 text-xs text-gray-500">
-                Um número menor apresenta o entregável primeiro.
-              </p>
-            </div>
-
             {/* Error */}
             {error && (
               <div
@@ -494,7 +764,7 @@ export function DeliverableModal({
 
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || employees.length === 0}
               className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#002950] px-5 py-2.5 text-sm font-medium text-white transition hover:bg-[#003968] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {saving ? (
@@ -509,9 +779,7 @@ export function DeliverableModal({
               ) : (
                 <>
                   <Save size={16} aria-hidden="true" />
-                  {editing
-                    ? "Guardar alterações"
-                    : "Criar entregável"}
+                  {editing ? "Guardar alterações" : "Criar tarefa"}
                 </>
               )}
             </button>

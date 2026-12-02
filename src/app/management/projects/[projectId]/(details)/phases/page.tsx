@@ -10,7 +10,7 @@ export default async function PhasesPage({
 }) {
   const { projectId } = await params;
 
-  const { phases, stages, tasks } =
+  const { phases, stages, tasks, employees } =
     await getProjectPhaseBoard(projectId);
 
   return (
@@ -18,6 +18,7 @@ export default async function PhasesPage({
       phases={phases}
       stages={stages}
       tasks={tasks}
+      employees={employees}
     />
   );
 }
