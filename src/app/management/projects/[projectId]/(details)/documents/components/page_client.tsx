@@ -105,7 +105,7 @@ function EmptyState({
       icon: FolderOpen,
       title: "Ainda sem ficheiros",
       description:
-        "Carregue documentos para começar a organizar o arquivo do projecto.",
+        "Carregue documentos nesta pasta para organizar os ficheiros do projecto.",
       showUpload: true,
     },
     recents: {
@@ -125,8 +125,7 @@ function EmptyState({
     "no-documents": {
       icon: FileText,
       title: "Sem documentos nesta pasta",
-      description:
-        "Esta pasta contém subpastas, mas ainda não contém documentos.",
+      description: "Carregue documentos para esta pasta.",
       showUpload: true,
     },
   }[type];
@@ -384,9 +383,7 @@ export default function DocumentInit({
       ? "Documentos recentes"
       : currentFolder?.name ?? "Documentos";
 
-  const isEmpty =
-    filteredFolders.length === 0 &&
-    filteredDocuments.length === 0;
+  const isEmpty = filteredDocuments.length === 0;
 
   const emptyStateType = isRecents
     ? "recents"
@@ -469,7 +466,7 @@ export default function DocumentInit({
                   : isAllFiles
                     ? "Gerir e organizar os documentos do projecto."
                     : currentFolder
-                      ? `Documentos e subpastas de ${currentFolder.name}.`
+                      ? `Documentos guardados em ${currentFolder.name}.`
                       : "A pasta solicitada não foi encontrada."}
               </p>
             </div>
@@ -520,7 +517,7 @@ export default function DocumentInit({
                   <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
                     <DocumentTableView
                       documents={filteredDocuments}
-                      folders={filteredFolders}
+                      folders={[]}
                       allFolders={folders}
                       view={view}
                       projectId={projectId}
@@ -528,7 +525,7 @@ export default function DocumentInit({
                   </div>
                 ) : (
                   <DocumentGridView
-                    folders={filteredFolders}
+                    folders={[]}
                     documents={filteredDocuments}
                     view={view}
                     projectId={projectId}

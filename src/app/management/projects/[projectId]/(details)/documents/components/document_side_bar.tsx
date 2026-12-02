@@ -73,8 +73,8 @@ export default function DocumentSidebar({
   const menuItems = useMemo(
     () => [
       {
-        id: "all-files",
-        name: "Todos os documentos",
+        id: "documents",
+        name: "Todos os d ocumentos",
         href: `${basePath}?view=${view}`,
         icon: File,
       },
@@ -117,10 +117,11 @@ export default function DocumentSidebar({
 
   function linkClass(href: string) {
     return [
-      "flex w-full items-center rounded-md px-2 py-2 text-sm transition-colors",
+      "flex w-full items-center rounded-md px-2 py-2 text-sm",
+      "transition-colors duration-150",
       "focus:outline-none focus-visible:ring-2 focus-visible:ring-[#002950]",
       isActive(href)
-        ? "bg-[#BD9655] text-[#002950]"
+        ? "bg-[#002950] text-white"
         : "text-gray-700 hover:bg-gray-100",
     ].join(" ");
   }
@@ -129,12 +130,15 @@ export default function DocumentSidebar({
     router.push(href);
   }
 
+  function prefetch(href: string) {
+    router.prefetch(href);
+  }
+
   return (
     <aside className="flex h-full min-h-0 w-full flex-col border-r border-gray-200 bg-white lg:w-64 lg:shrink-0">
-      {/* Main navigation */}
       <nav className="flex min-h-0 flex-1 flex-col px-4 py-3">
         <p className="mb-2 shrink-0 px-2 text-xs font-semibold uppercase tracking-wide text-gray-400">
-          Documentos
+          Biblioteca
         </p>
 
         <ul className="shrink-0 space-y-1">
@@ -143,6 +147,8 @@ export default function DocumentSidebar({
               <button
                 type="button"
                 onClick={() => navigate(href)}
+                onMouseEnter={() => prefetch(href)}
+                onFocus={() => prefetch(href)}
                 className={linkClass(href)}
                 aria-current={isActive(href) ? "page" : undefined}
               >
@@ -162,8 +168,7 @@ export default function DocumentSidebar({
           Pastas do projecto
         </p>
 
-        {/* Folder navigation fills the remaining space */}
-        <div className="min-h-0 flex-1">
+        <div className="min-h-0 flex-1 overflow-y-auto">
           {folderItems.length > 0 ? (
             <ul className="space-y-1">
               {folderItems.map((item) => (
@@ -184,7 +189,6 @@ export default function DocumentSidebar({
         </div>
       </nav>
 
-      {/* Archive remains at the bottom */}
       <div className="shrink-0 border-t border-gray-200 bg-white px-4 py-3">
         <ul className="space-y-1">
           {bottomItems.map(({ id, name, href, icon: Icon }) => (
@@ -192,6 +196,8 @@ export default function DocumentSidebar({
               <button
                 type="button"
                 onClick={() => navigate(href)}
+                onMouseEnter={() => prefetch(href)}
+                onFocus={() => prefetch(href)}
                 className={linkClass(href)}
                 aria-current={isActive(href) ? "page" : undefined}
               >
