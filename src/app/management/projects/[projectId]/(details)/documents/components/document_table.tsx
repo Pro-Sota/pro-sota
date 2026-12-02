@@ -1,19 +1,20 @@
+
 "use client";
 
 import {
   CalendarDays,
-  Download,
   Eye,
   FileText,
   Folder,
-  MoreHorizontal,
   Loader2,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { createClient } from "@/app/lib/supabase/client";
+import { getDocumentSignedUrl } from "@/actions/get_document_signed_url";
+
 import type { Database } from "@/app/lib/supabase/models";
+import DocumentPreviewModal from "@/app/components/document_preview_modal";
 
 type FolderRow = Database["public"]["Tables"]["folders"]["Row"];
 type DocumentRow = Database["public"]["Tables"]["documents"]["Row"];
@@ -48,18 +49,27 @@ export default function DocumentTableView({
   projectId,
 }: DocumentTableViewProps) {
   const router = useRouter();
+
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const [selectedDocument, setSelectedDocument] =
+    useState<DocumentRow | null>(null);
+
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [canDownload, setCanDownload] = useState(false);
 
   const basePath = `/management/projects/${projectId}/documents`;
 
   function getFolderPath(folder: FolderRow) {
     const segments: string[] = [];
     const visited = new Set<string>();
+
     let current: FolderRow | undefined = folder;
 
     while (current && !visited.has(current.folder_id)) {
       visited.add(current.folder_id);
+
       segments.unshift(
         current.slug ||
           current.name
@@ -89,53 +99,31 @@ export default function DocumentTableView({
     );
   }
 
-  async function getSignedUrl(
-    document: DocumentRow,
-    download: boolean,
-  ) {
-    const supabase = createClient();
-
-    const { data, error: storageError } = await supabase.storage
-      .from("documents")
-      .createSignedUrl(
-        document.file_path,
-        60,
-        download ? { download: document.name } : undefined,
-      );
-
-    if (storageError || !data?.signedUrl) {
-      throw new Error(
-        storageError?.message ??
-          "Não foi possível aceder ao documento.",
-      );
-    }
-
-    return data.signedUrl;
-  }
-
   async function handlePreview(document: DocumentRow) {
     setError(null);
     setBusyId(document.document_id);
 
     try {
-      const url = await getSignedUrl(document, false);
-      window.open(url, "_blank", "noopener,noreferrer");
-    } catch {
-      setError(`Não foi possível abrir "${document.name}".`);
-    } finally {
-      setBusyId(null);
-    }
-  }
+      const result = await getDocumentSignedUrl({
+        projectId,
+        filePath: document.file_path,
+        fileName: document.name,
+        mode: "preview",
+      });
 
-  async function handleDownload(document: DocumentRow) {
-    setError(null);
-    setBusyId(document.document_id);
+      if (!result.success) {
+        throw new Error(result.error);
+      }
 
-    try {
-      const url = await getSignedUrl(document, true);
-      window.location.assign(url);
-    } catch {
-      setError(`Não foi possível descarregar "${document.name}".`);
+      setPreviewUrl(result.url);
+      setCanDownload(result.canDownload);
+      setSelectedDocument(document);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : `Não foi possível abrir "${document.name}".`,
+      );
     } finally {
       setBusyId(null);
     }
@@ -176,30 +164,33 @@ export default function DocumentTableView({
                     <Folder
                       size={18}
                       className="shrink-0 text-[#BD9655]"
-                      aria-hidden="true"
                     />
+
                     <span className="font-medium text-gray-900">
                       {folder.name}
                     </span>
                   </div>
                 </td>
+
                 <td className="px-4 py-3 text-gray-500">Pasta</td>
                 <td className="px-4 py-3 text-gray-500">—</td>
+
                 <td className="px-4 py-3 text-gray-500">
                   {formatDate(folder.created_at)}
                 </td>
+
                 <td className="px-4 py-3 text-right text-gray-400">
-                  <MoreHorizontal
-                    size={18}
-                    className="ml-auto"
-                    aria-hidden="true"
-                  />
+                  <span className="text-xs">Abrir pasta</span>
                 </td>
               </tr>
             ))}
 
             {documents.map((document) => {
               const isBusy = busyId === document.document_id;
+
+              const extension = document.name.includes(".")
+                ? document.name.split(".").pop()?.toUpperCase()
+                : "Ficheiro";
 
               return (
                 <tr
@@ -211,8 +202,8 @@ export default function DocumentTableView({
                       <FileText
                         size={18}
                         className="shrink-0 text-[#002950]"
-                        aria-hidden="true"
                       />
+
                       <span
                         className="truncate font-medium text-gray-900"
                         title={document.name}
@@ -223,9 +214,7 @@ export default function DocumentTableView({
                   </td>
 
                   <td className="px-4 py-3 text-gray-500">
-                    {document.name.includes(".")
-                      ? document.name.split(".").pop()?.toUpperCase()
-                      : "Ficheiro"}
+                    {extension}
                   </td>
 
                   <td className="px-4 py-3 text-gray-500">
@@ -234,10 +223,7 @@ export default function DocumentTableView({
 
                   <td className="px-4 py-3">
                     <span className="inline-flex items-center gap-2 whitespace-nowrap text-gray-500">
-                      <CalendarDays
-                        size={14}
-                        aria-hidden="true"
-                      />
+                      <CalendarDays size={14} />
                       {formatDate(document.updated_at)}
                     </span>
                   </td>
@@ -247,10 +233,10 @@ export default function DocumentTableView({
                       <button
                         type="button"
                         onClick={() => handlePreview(document)}
-                        disabled={isBusy}
-                        aria-label={`Abrir ${document.name}`}
-                        title="Abrir documento"
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 transition hover:bg-gray-100 hover:text-[#002950] disabled:opacity-50"
+                        disabled={isBusy || busyId !== null}
+                        aria-label={`Pré-visualizar ${document.name}`}
+                        title="Pré-visualizar documento"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 transition hover:bg-gray-100 hover:text-[#002950] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#002950]"
                       >
                         {isBusy ? (
                           <Loader2
@@ -260,17 +246,6 @@ export default function DocumentTableView({
                         ) : (
                           <Eye size={16} />
                         )}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleDownload(document)}
-                        disabled={isBusy}
-                        aria-label={`Descarregar ${document.name}`}
-                        title="Descarregar documento"
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 transition hover:bg-gray-100 hover:text-[#002950] disabled:opacity-50"
-                      >
-                        <Download size={16} />
                       </button>
                     </div>
                   </td>
@@ -291,6 +266,20 @@ export default function DocumentTableView({
           </tbody>
         </table>
       </div>
+
+      {selectedDocument && previewUrl && (
+        <DocumentPreviewModal
+          document={selectedDocument}
+          projectId={projectId}
+          signedUrl={previewUrl}
+          canDownload={canDownload}
+          onClose={() => {
+            setSelectedDocument(null);
+            setPreviewUrl(null);
+            setCanDownload(false);
+          }}
+        />
+      )}
     </div>
   );
 }

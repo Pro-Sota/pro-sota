@@ -4334,6 +4334,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      can_access_project_document_storage: {
+        Args: { p_name: string }
+        Returns: boolean
+      }
       create_missing_project_conversations: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -4345,6 +4349,18 @@ export type Database = {
       mark_conversation_read: {
         Args: { p_conversation_id: string }
         Returns: Json
+      }
+      recalculate_phase_stage_progress: {
+        Args: { p_stage_id: string }
+        Returns: undefined
+      }
+      recalculate_project_completion: {
+        Args: { p_project_id: string }
+        Returns: undefined
+      }
+      recalculate_project_phase_progress: {
+        Args: { p_phase_id: string }
+        Returns: undefined
       }
       review_task_work: {
         Args: { p_decision: string; p_notes?: string; p_submission_id: string }
