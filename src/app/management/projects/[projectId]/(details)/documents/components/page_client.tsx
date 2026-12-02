@@ -269,6 +269,9 @@ export default function DocumentInit({
   const router = useRouter();
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  type ViewMode = "grid" | "list";
+
+  const [currentView, setCurrentView] = useState<ViewMode>(view);
 
   const normalizedFolder = useMemo(
     () => folder.map(normalizeSlug),
@@ -397,6 +400,20 @@ export default function DocumentInit({
     router.refresh();
   }, [router]);
 
+  const recentDocuments = useMemo(
+    
+  () =>
+    [...documents]
+      .sort((a, b) => {
+        const dateA = new Date(a.updated_at ?? a.created_at ?? 0).getTime();
+        const dateB = new Date(b.updated_at ?? b.created_at ?? 0).getTime();
+
+        return dateB - dateA;
+      })
+      .slice(0, 10),
+  [documents],
+);
+
   return (
     <div className="flex h-[calc(100dvh-var(--project-navbar-height,0px))] w-full overflow-hidden bg-white">
 
@@ -442,9 +459,12 @@ export default function DocumentInit({
             <div className="min-w-0 max-w-full shrink-0">
               <DocumentToolbar
                 folders={folders}
-                view={view}
+                view={currentView}
                 projectId={projectId}
-                onChanged={refreshDocuments}
+                currentFolderId={currentFolder?.folder_id ?? null}
+                recentDocuments={recentDocuments}
+                onViewChange={setCurrentView}
+                onChanged={() => router.refresh()}
               />
             </div>
           </div>
@@ -513,24 +533,18 @@ export default function DocumentInit({
               </div>
             ) : (
               <div className="min-w-0">
-                {view === "list" ? (
-                  <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
-                    <DocumentTableView
-                      documents={filteredDocuments}
-                      folders={[]}
-                      allFolders={folders}
-                      view={view}
-                      projectId={projectId}
-                    />
-                  </div>
-                ) : (
+                {currentView === "grid" ? (
                   <DocumentGridView
-                    folders={[]}
                     documents={filteredDocuments}
-                    view={view}
-                    projectId={projectId}
+                    folders={[]}
                     allFolders={folders}
-                  />
+                    projectId={projectId} view={"grid"} />
+                ) : (
+                  <DocumentTableView
+                    documents={filteredDocuments}
+                    folders={[]}
+                    allFolders={folders}
+                    projectId={projectId} view={"grid"} />
                 )}
               </div>
             )}
