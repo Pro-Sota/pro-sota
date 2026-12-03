@@ -15,7 +15,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import {
@@ -44,6 +44,7 @@ type Notification = {
   unread: boolean;
   created_at?: string;
   action_url?: string | null;
+  metadata?: Record<string, unknown> | null;
 };
 
 const filters = [
@@ -182,6 +183,55 @@ export default function NotificationClientPage({
   const [pendingIds, setPendingIds] = useState<Set<string>>(
     new Set()
   );
+
+  // Synchronise message notifications when a conversation is opened.
+  useEffect(() => {
+    const handleConversationRead = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ conversationId: string }>
+      ).detail;
+
+      if (!detail?.conversationId) return;
+
+      setNotifications((current) => {
+        let changed = false;
+
+        const updated = current.map((notification) => {
+          if (
+            notification.type !== "message" ||
+            !notification.unread ||
+            notification.metadata?.conversation_id !==
+              detail.conversationId
+          ) {
+            return notification;
+          }
+
+          changed = true;
+
+          return {
+            ...notification,
+            unread: false,
+          };
+        });
+
+        return changed ? updated : current;
+      });
+
+      window.dispatchEvent(new Event("unread-counts:refresh"));
+    };
+
+    window.addEventListener(
+      "conversation:read",
+      handleConversationRead
+    );
+
+    return () => {
+      window.removeEventListener(
+        "conversation:read",
+        handleConversationRead
+      );
+    };
+  }, []);
 
   const unreadCount = useMemo(
     () => notifications.filter((notification) => notification.unread).length,
@@ -413,17 +463,19 @@ export default function NotificationClientPage({
                   type="button"
                   aria-pressed={active}
                   onClick={() => setActiveFilter(filter.value)}
-                  className={`shrink-0 rounded-full border px-4 py-2 text-sm font-medium transition ${focusRing} ${active
-                    ? "border-black bg-black text-white"
-                    : "border-gray-200 bg-white text-gray-600 hover:border-gray-400 hover:text-black"
-                    }`}
+                  className={`shrink-0 rounded-full border px-4 py-2 text-sm font-medium transition ${focusRing} ${
+                    active
+                      ? "border-black bg-black text-white"
+                      : "border-gray-200 bg-white text-gray-600 hover:border-gray-400 hover:text-black"
+                  }`}
                 >
                   {filter.label}
 
                   {filter.value === "unread" && unreadCount > 0 && (
                     <span
-                      className={`ml-1.5 text-xs ${active ? "text-gray-300" : "text-gray-400"
-                        }`}
+                      className={`ml-1.5 text-xs ${
+                        active ? "text-gray-300" : "text-gray-400"
+                      }`}
                     >
                       {unreadCount}
                     </span>
@@ -438,10 +490,11 @@ export default function NotificationClientPage({
               type="button"
               aria-pressed={showOnlyRecent}
               onClick={() => setShowOnlyRecent((current) => !current)}
-              className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition ${focusRing} ${showOnlyRecent
-                ? "border-gray-500 bg-gray-100 text-black"
-                : "border-gray-200 bg-white text-gray-600 hover:border-gray-400"
-                }`}
+              className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition ${focusRing} ${
+                showOnlyRecent
+                  ? "border-gray-500 bg-gray-100 text-black"
+                  : "border-gray-200 bg-white text-gray-600 hover:border-gray-400"
+              }`}
             >
               <CalendarClock className="h-4 w-4" />
               Últimos 7 dias
@@ -489,10 +542,11 @@ export default function NotificationClientPage({
                     return (
                       <li
                         key={notification.id}
-                        className={`group flex items-stretch transition-colors ${notification.unread
-                          ? "bg-gray-50"
-                          : "bg-white"
-                          } hover:bg-gray-50`}
+                        className={`group flex items-stretch transition-colors ${
+                          notification.unread
+                            ? "bg-gray-50"
+                            : "bg-white"
+                        } hover:bg-gray-50`}
                       >
                         <button
                           type="button"
@@ -512,10 +566,11 @@ export default function NotificationClientPage({
 
                           <span className="min-w-0 flex-1 space-y-1.5">
                             <span
-                              className={`block text-sm leading-5 ${notification.unread
-                                ? "font-semibold text-black"
-                                : "font-medium text-gray-700"
-                                }`}
+                              className={`block text-sm leading-5 ${
+                                notification.unread
+                                  ? "font-semibold text-black"
+                                  : "font-medium text-gray-700"
+                              }`}
                             >
                               {notification.title}
                             </span>

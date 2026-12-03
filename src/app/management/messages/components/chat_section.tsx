@@ -3,7 +3,6 @@
 
 import {
   ChevronDown,
-  Loader2,
   RotateCcw,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -34,6 +33,17 @@ interface MessageEventDetail {
   };
 }
 
+interface ReceivedMessageDetail {
+  messageId: string;
+  conversationId: string;
+  content: string;
+  createdAt: string;
+}
+
+interface ConversationReadDetail {
+  conversationId: string;
+}
+
 export default function ChatSection({
   title,
   chats,
@@ -41,12 +51,25 @@ export default function ChatSection({
   selectedChatId,
 }: ChatSectionProps) {
   const router = useRouter();
+
   const [isExpanded, setIsExpanded] = useState(true);
   const [localChats, setLocalChats] = useState(chats);
+
+  // Conversations locally marked as read.
+  // Prevents stale server props from restoring unread badges.
+  const [locallyReadChats, setLocallyReadChats] = useState<Set<string>>(
+    () => new Set(),
+  );
 
   const [failedMessages, setFailedMessages] = useState<
     Record<string, MessageEventDetail>
   >({});
+
+  /*
+   * --------------------------------------------------
+   * SYNC SERVER CONVERSATIONS
+   * --------------------------------------------------
+   */
 
   useEffect(() => {
     setLocalChats((current) =>
@@ -55,17 +78,43 @@ export default function ChatSection({
           (item) => item.id === chat.id,
         );
 
-        // Preserve a locally updated preview until the server
-        // provides a newer message or the parent refreshes.
-        return existing?.lastMessageAt &&
-          chat.lastMessageAt &&
-          new Date(existing.lastMessageAt).getTime() >
-            new Date(chat.lastMessageAt).getTime()
-          ? { ...chat, ...existing }
-          : chat;
+        if (!existing) {
+          return {
+            ...chat,
+            unreadCount: locallyReadChats.has(chat.id)
+              ? 0
+              : chat.unreadCount,
+          };
+        }
+
+        const existingTime = existing.lastMessageAt
+          ? new Date(existing.lastMessageAt).getTime()
+          : 0;
+
+        const serverTime = chat.lastMessageAt
+          ? new Date(chat.lastMessageAt).getTime()
+          : 0;
+
+        // Preserve a newer local realtime message.
+        const hasNewerLocalMessage = existingTime > serverTime;
+
+        return {
+          ...chat,
+          ...(hasNewerLocalMessage ? existing : {}),
+          isOnline: chat.isOnline,
+          unreadCount: locallyReadChats.has(chat.id)
+            ? existing.unreadCount ?? 0
+            : chat.unreadCount,
+        };
       }),
     );
-  }, [chats]);
+  }, [chats, locallyReadChats]);
+
+  /*
+   * --------------------------------------------------
+   * MESSAGE AND READ EVENTS
+   * --------------------------------------------------
+   */
 
   useEffect(() => {
     const updatePreview = (
@@ -86,12 +135,79 @@ export default function ChatSection({
       );
     };
 
+    // Incoming messages from other users.
+    const handleReceived = (event: Event) => {
+      const detail = (
+        event as CustomEvent<ReceivedMessageDetail>
+      ).detail;
+
+      if (!detail?.conversationId) return;
+
+      const isCurrentlyOpen =
+        detail.conversationId === selectedChatId;
+
+      // A new incoming message makes a previously read
+      // conversation unread again, unless it is currently open.
+      if (!isCurrentlyOpen) {
+        setLocallyReadChats((current) => {
+          const next = new Set(current);
+          next.delete(detail.conversationId);
+          return next;
+        });
+      }
+
+      const timestamp =
+        detail.createdAt || new Date().toISOString();
+
+      setLocalChats((current) =>
+        current.map((chat) => {
+          if (chat.id !== detail.conversationId) {
+            return chat;
+          }
+
+          return {
+            ...chat,
+            lastMessage:
+              detail.content || chat.lastMessage,
+            lastMessageAt: timestamp,
+            unreadCount: isCurrentlyOpen
+              ? 0
+              : (chat.unreadCount ?? 0) + 1,
+          };
+        }),
+      );
+    };
+
+    // Conversation successfully marked as read in the database.
+    const handleConversationRead = (event: Event) => {
+      const detail = (
+        event as CustomEvent<ConversationReadDetail>
+      ).detail;
+
+      if (!detail?.conversationId) return;
+
+      setLocallyReadChats((current) => {
+        const next = new Set(current);
+        next.add(detail.conversationId);
+        return next;
+      });
+
+      setLocalChats((current) =>
+        current.map((chat) =>
+          chat.id === detail.conversationId
+            ? { ...chat, unreadCount: 0 }
+            : chat,
+        ),
+      );
+    };
+
+    // Optimistic message.
     const handleOptimistic = (event: Event) => {
       const detail = (
         event as CustomEvent<MessageEventDetail>
       ).detail;
 
-      if (!detail?.conversationId || !detail.content) return;
+      if (!detail?.conversationId) return;
 
       updatePreview(
         detail.conversationId,
@@ -106,6 +222,7 @@ export default function ChatSection({
       });
     };
 
+    // Successfully sent message.
     const handleSent = (event: Event) => {
       const detail = (
         event as CustomEvent<MessageEventDetail>
@@ -133,6 +250,7 @@ export default function ChatSection({
       });
     };
 
+    // Failed message.
     const handleFailed = (event: Event) => {
       const detail = (
         event as CustomEvent<MessageEventDetail>
@@ -146,6 +264,7 @@ export default function ChatSection({
       }));
     };
 
+    // Retrying message.
     const handleRetrying = (event: Event) => {
       const detail = (
         event as CustomEvent<MessageEventDetail>
@@ -166,32 +285,124 @@ export default function ChatSection({
       );
     };
 
-    window.addEventListener("message:optimistic", handleOptimistic);
-    window.addEventListener("message:sent", handleSent);
-    window.addEventListener("message:failed", handleFailed);
-    window.addEventListener("message:retrying", handleRetrying);
+    window.addEventListener(
+      "message:received",
+      handleReceived,
+    );
+
+    window.addEventListener(
+      "conversation:read",
+      handleConversationRead,
+    );
+
+    window.addEventListener(
+      "message:optimistic",
+      handleOptimistic,
+    );
+
+    window.addEventListener(
+      "message:sent",
+      handleSent,
+    );
+
+    window.addEventListener(
+      "message:failed",
+      handleFailed,
+    );
+
+    window.addEventListener(
+      "message:retrying",
+      handleRetrying,
+    );
 
     return () => {
-      window.removeEventListener("message:optimistic", handleOptimistic);
-      window.removeEventListener("message:sent", handleSent);
-      window.removeEventListener("message:failed", handleFailed);
-      window.removeEventListener("message:retrying", handleRetrying);
+      window.removeEventListener(
+        "message:received",
+        handleReceived,
+      );
+
+      window.removeEventListener(
+        "conversation:read",
+        handleConversationRead,
+      );
+
+      window.removeEventListener(
+        "message:optimistic",
+        handleOptimistic,
+      );
+
+      window.removeEventListener(
+        "message:sent",
+        handleSent,
+      );
+
+      window.removeEventListener(
+        "message:failed",
+        handleFailed,
+      );
+
+      window.removeEventListener(
+        "message:retrying",
+        handleRetrying,
+      );
     };
-  }, []);
+  }, [selectedChatId]);
+
+  /*
+   * --------------------------------------------------
+   * UNREAD COUNTS
+   * --------------------------------------------------
+   */
 
   const unreadCount = localChats.reduce(
-    (total, chat) => total + chat.unreadCount,
+    (total, chat) =>
+      total + (chat.unreadCount ?? 0),
     0,
   );
 
+  /*
+   * --------------------------------------------------
+   * SELECT CONVERSATION
+   * --------------------------------------------------
+   */
+
   const handleSelectChat = useCallback(
     (chatId: string) => {
-      if (chatId === selectedChatId) return;
+      // Preserve the read state against stale server props.
+      setLocallyReadChats((current) => {
+        const next = new Set(current);
+        next.add(chatId);
+        return next;
+      });
 
-      router.push(`/management/messages/${chatId}`);
+      // Immediately clear the local badge.
+      setLocalChats((current) =>
+        current.map((chat) =>
+          chat.id === chatId
+            ? { ...chat, unreadCount: 0 }
+            : chat,
+        ),
+      );
+
+      // Synchronise other components listening for read events.
+      window.dispatchEvent(
+        new CustomEvent("conversation:read", {
+          detail: { conversationId: chatId },
+        }),
+      );
+
+      if (chatId !== selectedChatId) {
+        router.push(`/management/messages/${chatId}`);
+      }
     },
     [router, selectedChatId],
   );
+
+  /*
+   * --------------------------------------------------
+   * RETRY FAILED MESSAGE
+   * --------------------------------------------------
+   */
 
   const handleRetry = (chatId: string) => {
     const failed = failedMessages[chatId];
@@ -209,11 +420,19 @@ export default function ChatSection({
     );
   };
 
+  /*
+   * --------------------------------------------------
+   * RENDER
+   * --------------------------------------------------
+   */
+
   return (
     <section className="border-b border-slate-100 last:border-b-0">
       <button
         type="button"
-        onClick={() => setIsExpanded((current) => !current)}
+        onClick={() =>
+          setIsExpanded((current) => !current)
+        }
         aria-expanded={isExpanded}
         className="group flex w-full items-center justify-between px-4 py-3 text-left transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400"
       >
@@ -254,7 +473,9 @@ export default function ChatSection({
 
       <div
         className={`grid transition-[grid-template-rows] duration-200 ${
-          isExpanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+          isExpanded
+            ? "grid-rows-[1fr]"
+            : "grid-rows-[0fr]"
         }`}
       >
         <div className="min-h-0 overflow-hidden">
@@ -285,8 +506,13 @@ export default function ChatSection({
                         aria-label={`Tentar enviar novamente a mensagem para ${chat.displayName}`}
                         className="mr-2 flex shrink-0 items-center gap-1 rounded-lg border border-red-200 bg-white px-2 py-2 text-xs font-medium text-red-600 transition-colors hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
                       >
-                        <RotateCcw size={13} aria-hidden="true" />
-                        <span className="hidden sm:inline">Repetir</span>
+                        <RotateCcw
+                          size={13}
+                          aria-hidden="true"
+                        />
+                        <span className="hidden sm:inline">
+                          Repetir
+                        </span>
                       </button>
                     )}
                   </div>

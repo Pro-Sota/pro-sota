@@ -23,7 +23,8 @@ export default function ChatItem({
       }).format(new Date(chat.lastMessageAt))
     : "";
 
-  const hasUnread = chat.unreadCount > 0;
+  const unreadCount = Math.max(0, chat.unreadCount ?? 0);
+  const hasUnread = unreadCount > 0;
 
   return (
     <button
@@ -32,17 +33,17 @@ export default function ChatItem({
       aria-current={isSelected ? "page" : undefined}
       aria-label={`${chat.displayName} - ${
         hasUnread
-          ? `${chat.unreadCount} mensagens não lidas`
+          ? `${unreadCount} mensagens não lidas`
           : chat.lastMessage || "Sem mensagens"
       }`}
       className="group w-full px-2 py-1 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#BD9655]"
     >
       <div
-        className={`relative flex items-center gap-3 rounded-xl border px-3 py-3 transition-all duration-150 ${
+        className={`relative flex items-center gap-3 rounded-xl border px-3 py-3 transition-colors duration-150 ${
           hasUnread && !isSelected
             ? "border-[#D7E3ED] bg-[#EFF5FA] hover:bg-[#E7F0F7]"
             : isSelected
-              ? "border-slate-200 bg-slate-100 shadow-sm"
+              ? "border-slate-200 bg-slate-100"
               : "border-transparent hover:bg-slate-50 active:bg-slate-100"
         }`}
       >
@@ -61,12 +62,10 @@ export default function ChatItem({
         {/* Avatar */}
         <div className="relative shrink-0">
           <div
-            className={`flex h-11 w-11 items-center justify-center rounded-full transition-all duration-150 ${
-              hasUnread && !isSelected
+            className={`flex h-11 w-11 items-center justify-center rounded-full ${
+              hasUnread || isSelected
                 ? "bg-[#002950] text-white"
-                : isSelected
-                  ? "bg-[#002950] text-white"
-                  : "bg-slate-100 text-slate-500 group-hover:bg-white group-hover:text-slate-700 group-hover:shadow-sm"
+                : "bg-slate-100 text-slate-500 group-hover:bg-white group-hover:text-slate-700"
             }`}
           >
             {icon}
@@ -80,16 +79,9 @@ export default function ChatItem({
               title="Online"
             />
           )}
-
-          {hasUnread && (
-            <span
-              className="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-white bg-[#BD9655]"
-              aria-hidden="true"
-            />
-          )}
         </div>
 
-        {/* Content */}
+        {/* Conversation details */}
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
             <h3
@@ -119,27 +111,26 @@ export default function ChatItem({
           </div>
 
           <div className="mt-0.5 flex min-w-0 items-center gap-2">
-            <div className="min-w-0 flex-1">
-              {hasUnread ? (
-                <p className="truncate text-[11px] font-semibold leading-5 text-[#002950]">
-                  Nova mensagem
-                </p>
-              ) : (
-                <p className="truncate text-xs leading-5 text-slate-400">
-                  {chat.lastMessage || "Sem mensagens"}
-                </p>
-              )}
-            </div>
+            <p
+              className={`min-w-0 flex-1 truncate text-xs leading-5 ${
+                hasUnread
+                  ? "font-semibold text-[#002950]"
+                  : "text-slate-400"
+              }`}
+            >
+              {hasUnread
+                ? "Nova mensagem"
+                : chat.lastMessage || "Sem mensagens"}
+            </p>
 
+            {/* Unread notification badge */}
             {hasUnread && (
               <span
                 role="status"
-                aria-label={`${chat.unreadCount} mensagens não lidas`}
+                aria-label={`${unreadCount} mensagens não lidas`}
                 className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#002950] px-1.5 text-[10px] font-bold leading-none text-white"
               >
-                {chat.unreadCount > 99
-                  ? "99+"
-                  : chat.unreadCount}
+                {unreadCount > 99 ? "99+" : unreadCount}
               </span>
             )}
           </div>

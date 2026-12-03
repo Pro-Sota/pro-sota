@@ -20,14 +20,20 @@ import {
 } from "lucide-react";
 
 import Loader from "@/app/components/loader";
+
 import type {
     ChatSummary,
     MessageAttachment,
     MessageView,
 } from "@/services/messages";
+
 import type { ProjectSidebarData } from "@/services/project_sidebar";
 
-import { getMessageByIdAction } from "@/actions/message";
+import {
+    getMessageByIdAction,
+    markConversationAsReadAction,
+} from "@/actions/message";
+
 import MessageHeader from "../components/message_header";
 import MessageInput from "../components/message_input";
 import ProjectSideBar from "../components/project_sidebar";
@@ -107,6 +113,7 @@ function getPersistedMessage(
     const id = record.id ?? record.message_id;
     const content = record.content ?? record.message;
     const senderId = record.senderId ?? record.sender_id;
+
     const timestamp =
         record.timestamp ??
         record.created_at ??
@@ -260,10 +267,11 @@ function MessageAttachments({
                             />
 
                             <span
-                                className={`mt-1 block truncate text-[11px] ${isOwn
+                                className={`mt-1 block truncate text-[11px] ${
+                                    isOwn
                                         ? "text-white/65"
                                         : "text-slate-500"
-                                    }`}
+                                }`}
                             >
                                 {attachment.fileName}
                             </span>
@@ -277,16 +285,18 @@ function MessageAttachments({
                         href={attachment.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className={`flex min-w-0 items-center gap-3 rounded-lg border p-3 transition-colors ${isOwn
+                        className={`flex min-w-0 items-center gap-3 rounded-lg border p-3 transition-colors ${
+                            isOwn
                                 ? "border-white/15 bg-white/10 hover:bg-white/15"
                                 : "border-slate-200 bg-white hover:bg-slate-50"
-                            }`}
+                        }`}
                     >
                         <span
-                            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${isOwn
+                            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
+                                isOwn
                                     ? "bg-white/10 text-white"
                                     : "bg-slate-100 text-slate-600"
-                                }`}
+                            }`}
                         >
                             <FileText
                                 size={19}
@@ -296,19 +306,21 @@ function MessageAttachments({
 
                         <span className="min-w-0 flex-1">
                             <span
-                                className={`block truncate text-xs font-medium ${isOwn
+                                className={`block truncate text-xs font-medium ${
+                                    isOwn
                                         ? "text-white"
                                         : "text-slate-800"
-                                    }`}
+                                }`}
                             >
                                 {attachment.fileName}
                             </span>
 
                             <span
-                                className={`mt-0.5 block text-[11px] ${isOwn
+                                className={`mt-0.5 block text-[11px] ${
+                                    isOwn
                                         ? "text-white/60"
                                         : "text-slate-500"
-                                    }`}
+                                }`}
                             >
                                 {formatFileSize(attachment.fileSize)}
                             </span>
@@ -316,10 +328,11 @@ function MessageAttachments({
 
                         <Download
                             size={16}
-                            className={`shrink-0 ${isOwn
+                            className={`shrink-0 ${
+                                isOwn
                                     ? "text-white/70"
                                     : "text-slate-500"
-                                }`}
+                            }`}
                             aria-hidden="true"
                         />
                     </a>
@@ -366,6 +379,44 @@ export default function ChatView({
         }),
         [conversation, isOnline],
     );
+
+    /*
+     * --------------------------------------------------
+     * MARK CONVERSATION AS READ
+     * --------------------------------------------------
+     */
+
+    const markCurrentConversationAsRead = useCallback(
+        async () => {
+            try {
+                await markConversationAsReadAction(chatId);
+
+                window.dispatchEvent(
+                    new CustomEvent("conversation:read", {
+                        detail: {
+                            conversationId: chatId,
+                        },
+                    }),
+                );
+            } catch (readError) {
+                console.error(
+                    "Error marking conversation as read:",
+                    readError,
+                );
+            }
+        },
+        [chatId],
+    );
+
+    /*
+     * --------------------------------------------------
+     * MARK AS READ WHEN OPENING CONVERSATION
+     * --------------------------------------------------
+     */
+
+    useEffect(() => {
+        void markCurrentConversationAsRead();
+    }, [markCurrentConversationAsRead]);
 
     /*
      * --------------------------------------------------
@@ -725,6 +776,19 @@ export default function ChatView({
                     }
 
                     /*
+                     * Mark incoming messages as read.
+                     * Own messages must never trigger this operation.
+                     */
+                    if (
+                        newMessage.sender_id &&
+                        newMessage.sender_id !== currentUserId
+                    ) {
+                        await markCurrentConversationAsRead();
+
+                        if (cancelled) return;
+                    }
+
+                    /*
                      * Fetch the complete message from the server.
                      * This also retrieves its signed attachment URLs.
                      */
@@ -747,7 +811,7 @@ export default function ChatView({
                                     ...current,
                                     [hydratedMessage.id]:
                                         current[hydratedMessage.id] === "read" ||
-                                            current[hydratedMessage.id] === "delivered"
+                                        current[hydratedMessage.id] === "delivered"
                                             ? current[hydratedMessage.id]
                                             : "sent",
                                 }));
@@ -824,7 +888,7 @@ export default function ChatView({
                             ...current,
                             [realtimeMessage.id]:
                                 current[realtimeMessage.id] === "read" ||
-                                    current[realtimeMessage.id] === "delivered"
+                                current[realtimeMessage.id] === "delivered"
                                     ? current[realtimeMessage.id]
                                     : "sent",
                         }));
@@ -866,6 +930,7 @@ export default function ChatView({
         currentUserId,
         supabase,
         addOrReplaceMessage,
+        markCurrentConversationAsRead,
     ]);
 
     /*
@@ -1058,20 +1123,23 @@ function MessageList({
                         )}
 
                         <div
-                            className={`flex ${message.isOwn
+                            className={`flex ${
+                                message.isOwn
                                     ? "justify-end"
                                     : "justify-start"
-                                }`}
+                            }`}
                         >
                             <div className="flex max-w-[90%] items-end gap-2 sm:max-w-[85%]">
                                 <div
-                                    className={`min-w-0 max-w-full rounded-lg px-4 py-2 sm:max-w-xs lg:max-w-md xl:max-w-lg ${message.isOwn
+                                    className={`min-w-0 max-w-full rounded-lg px-4 py-2 sm:max-w-xs lg:max-w-md xl:max-w-lg ${
+                                        message.isOwn
                                             ? "rounded-br-none bg-[#002950] text-white"
                                             : "rounded-bl-none bg-[#F1F5F9] text-slate-900"
-                                        } ${status === "failed"
+                                    } ${
+                                        status === "failed"
                                             ? "ring-1 ring-red-400"
                                             : ""
-                                        }`}
+                                    }`}
                                 >
                                     {!message.isOwn && (
                                         <p className="mb-1 text-xs font-semibold opacity-75">
@@ -1091,10 +1159,11 @@ function MessageList({
                                     />
 
                                     <div
-                                        className={`mt-1 flex items-center justify-end gap-1 text-xs ${message.isOwn
+                                        className={`mt-1 flex items-center justify-end gap-1 text-xs ${
+                                            message.isOwn
                                                 ? "text-slate-300"
                                                 : "text-slate-600"
-                                            }`}
+                                        }`}
                                     >
                                         <span>
                                             {new Date(

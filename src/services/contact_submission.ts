@@ -2,7 +2,6 @@
 import "server-only";
 
 import { createClient } from "@/app/lib/supabase/server";
-import { cookies } from "next/headers";
 
 export type ContactResult = {
   success: boolean;
@@ -11,20 +10,26 @@ export type ContactResult = {
 };
 
 const MAX_IMAGE_SIZE = 3_000_000;
-
-const ALLOWED_SERVICES = [
-  "Arquitectura",
-  "Engenharia",
-  "Construção",
-  "Fiscalização e consultoria",
-  "Outro",
-];
+const MAX_MESSAGE_LENGTH = 4000;
+const MAX_SPECIALITIES = 10;
 
 const ALLOWED_URGENCIES = [
   "Imediata",
   "Até 1 mês",
   "1 a 3 meses",
-];
+] as const;
+
+const ALLOWED_IMAGE_TYPES = [
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+] as const;
+
+const IMAGE_EXTENSIONS: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
 
 const STORAGE_BUCKET = "contact-attachments";
 
@@ -35,20 +40,20 @@ const SUCCESS_MESSAGE =
 /* Image Validation                                                           */
 /* -------------------------------------------------------------------------- */
 
-async function validateImage(
-  file: File
-): Promise<string | null> {
+async function validateImage(file: File): Promise<string | null> {
+  if (file.size <= 0) {
+    return "Seleccione uma imagem válida.";
+  }
+
   if (file.size > MAX_IMAGE_SIZE) {
     return "A imagem deve ter até 3 MB.";
   }
 
-  const allowedTypes = [
-    "image/png",
-    "image/jpeg",
-    "image/webp",
-  ];
-
-  if (!allowedTypes.includes(file.type)) {
+  if (
+    !ALLOWED_IMAGE_TYPES.includes(
+      file.type as (typeof ALLOWED_IMAGE_TYPES)[number]
+    )
+  ) {
     return "Formato inválido. Utilize PNG, JPEG ou WebP.";
   }
 
@@ -95,6 +100,7 @@ export async function createContactSubmission(
   formData: FormData
 ): Promise<ContactResult> {
   let uploadedPath: string | null = null;
+  let supabase: Awaited<ReturnType<typeof createClient>> | null = null;
 
   try {
     const getValue = (key: string): string =>
@@ -115,7 +121,6 @@ export async function createContactSubmission(
     const name = getValue("name");
     const email = getValue("email");
     const phone = getValue("phone");
-    const service = getValue("service");
     const urgency = getValue("urgency");
     const message = getValue("message");
 
@@ -137,20 +142,51 @@ export async function createContactSubmission(
       throw new Error("Introduza um endereço de email válido.");
     }
 
-    if (!ALLOWED_SERVICES.includes(service)) {
-      throw new Error("Seleccione um tipo de serviço válido.");
-    }
-
     if (
       urgency &&
-      !ALLOWED_URGENCIES.includes(urgency)
+      !ALLOWED_URGENCIES.includes(
+        urgency as (typeof ALLOWED_URGENCIES)[number]
+      )
     ) {
-      throw new Error("Seleccione uma urgência válida.");
+      throw new Error("Seleccione um prazo válido.");
     }
 
-    if (message.length > 4000) {
+    if (message.length > MAX_MESSAGE_LENGTH) {
       throw new Error(
         "A mensagem não pode ultrapassar 4000 caracteres."
+      );
+    }
+
+    /* ---------------------------------------------------------------------- */
+    /* Validate Specialities                                                   */
+    /* ---------------------------------------------------------------------- */
+
+    const rawSpecialities = formData.getAll("specialities");
+
+    if (
+      rawSpecialities.some(
+        (value) => typeof value !== "string"
+      )
+    ) {
+      throw new Error("A selecção de especialidades é inválida.");
+    }
+
+    const specialities = rawSpecialities
+      .map((value) => String(value).trim())
+      .filter(Boolean);
+
+    if (
+      specialities.length === 0 ||
+      specialities.length > MAX_SPECIALITIES
+    ) {
+      throw new Error(
+        `Seleccione entre 1 e ${MAX_SPECIALITIES} áreas de intervenção.`
+      );
+    }
+
+    if (new Set(specialities).size !== specialities.length) {
+      throw new Error(
+        "Não pode seleccionar a mesma especialidade mais do que uma vez."
       );
     }
 
@@ -173,30 +209,54 @@ export async function createContactSubmission(
     }
 
     /* ---------------------------------------------------------------------- */
-    /* Authenticated Supabase Server Client                                    */
+    /* Supabase Server Client                                                  */
     /* ---------------------------------------------------------------------- */
 
-    const supabase = await createClient();
+    supabase = await createClient();
+
+    /* ---------------------------------------------------------------------- */
+    /* Validate Active Specialities                                            */
+    /* ---------------------------------------------------------------------- */
+
+    const { data: activeSpecialities, error: specialityError } =
+      await supabase
+        .from("specialities")
+        .select("code")
+        .in("code", specialities)
+        .eq("is_active", true);
+
+    if (specialityError) {
+      console.error(
+        "[CONTACT SPECIALITIES VALIDATION ERROR]",
+        specialityError
+      );
+
+      throw new Error(
+        "Não foi possível validar as áreas de intervenção."
+      );
+    }
+
+    if (
+      !activeSpecialities ||
+      activeSpecialities.length !== specialities.length
+    ) {
+      throw new Error(
+        "Uma ou mais áreas de intervenção já não estão disponíveis."
+      );
+    }
 
     /* ---------------------------------------------------------------------- */
     /* Upload Image                                                            */
     /* ---------------------------------------------------------------------- */
 
     if (file instanceof File && file.size > 0) {
-      const extensions: Record<string, string> = {
-        "image/jpeg": "jpg",
-        "image/png": "png",
-        "image/webp": "webp",
-      };
-
-      const extension = extensions[file.type];
+      const extension = IMAGE_EXTENSIONS[file.type];
 
       if (!extension) {
         throw new Error("Formato de imagem não suportado.");
       }
 
-      uploadedPath =
-        `contact/${crypto.randomUUID()}.${extension}`;
+      uploadedPath = `contact/${crypto.randomUUID()}.${extension}`;
 
       const { error: uploadError } = await supabase.storage
         .from(STORAGE_BUCKET)
@@ -220,20 +280,50 @@ export async function createContactSubmission(
       }
     }
 
+    /* ---------------------------------------------------------------------- */
+    /* Insert Submission and Specialities                                      */
+    /* ---------------------------------------------------------------------- */
+
+    const { error: submissionError } = await supabase.rpc(
+      "create_contact_submission_with_specialities",
+      {
+        p_name: name,
+        p_email: email ,
+        p_phone: phone,
+        p_urgency: urgency,
+        p_message: message,
+        p_image_path: uploadedPath ?? "",
+        p_speciality_codes: specialities,
+      }
+    );
+
+    if (submissionError) {
+      console.error("[CONTACT SUBMISSION DATABASE ERROR]", {
+        message: submissionError.message,
+        code: submissionError.code,
+        details: submissionError.details,
+        hint: submissionError.hint,
+      });
+
+      throw new Error(
+        "Não foi possível registar o pedido. Tente novamente."
+      );
+    }
+
+    // The database transaction succeeded. Keep the uploaded image.
+    uploadedPath = null;
+
     return {
       success: true,
       message: SUCCESS_MESSAGE,
     };
-
   } catch (error) {
     /* ---------------------------------------------------------------------- */
     /* Rollback Uploaded Image                                                 */
     /* ---------------------------------------------------------------------- */
 
-    if (uploadedPath) {
+    if (uploadedPath && supabase) {
       try {
-        const supabase = await createClient();
-
         const { error: cleanupError } = await supabase.storage
           .from(STORAGE_BUCKET)
           .remove([uploadedPath]);

@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, {
@@ -7,7 +8,9 @@ import React, {
   useRef,
   useState,
 } from "react";
+
 import { useRouter } from "next/navigation";
+
 import {
   ArrowLeft,
   Check,
@@ -16,7 +19,7 @@ import {
   Save,
 } from "lucide-react";
 
-import { createProject } from "@/services/new_project";
+import { createProjectAction } from "@/actions/create_project";
 
 import type { ClientOption } from "@/app/management/clients/types";
 
@@ -35,7 +38,12 @@ import {
 import {
   INITIAL_PROJECT,
   BREADCRUMB_ITEMS,
+  PROJECT_SPECIALITIES,
+} from "./types";
+
+import type {
   ProjectFormState,
+  ProjectSpeciality,
 } from "./types";
 
 import {
@@ -45,24 +53,17 @@ import {
 } from "./utils";
 
 const DRAFT_STORAGE_KEY = "pro-sota:new-project:draft";
-const DRAFT_VERSION = 1;
+const DRAFT_VERSION = 2;
 
 type StoredProjectDraft = {
-  version: number;
-  form: ProjectFormState;
-  savedAt: string;
+  version?: number;
+  form?: Partial<ProjectFormState>;
+  savedAt?: string;
 };
-export const PROJECT_STATUSES = [
-    "Em curso",
-    "Em observação",
-    "Concluído",
-    "Em pausa",
-] as const;
-
-export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
 
 type SectionKey =
   | "information"
+  | "specialities"
   | "client"
   | "location"
   | "timeline";
@@ -82,6 +83,9 @@ export default function NewProjectForm({
   const [submitted, setSubmitted] = useState(false);
 
   const [createdProjectId, setCreatedProjectId] =
+    useState<string | null>(null);
+
+  const [createdProjectCode, setCreatedProjectCode] =
     useState<string | null>(null);
 
   const [showCancelConfirm, setShowCancelConfirm] =
@@ -112,6 +116,13 @@ export default function NewProjectForm({
   const autoSaveTimeoutRef =
     useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const clearAutoSaveTimeout = useCallback(() => {
+    if (autoSaveTimeoutRef.current) {
+      clearTimeout(autoSaveTimeoutRef.current);
+      autoSaveTimeoutRef.current = null;
+    }
+  }, []);
+
   const sectionRefs =
     useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -120,100 +131,122 @@ export default function NewProjectForm({
     [form]
   );
 
-  const duration = useMemo(() => {
-    if (!form.start_date || !form.end_date) {
-      return 0;
-    }
+  const durationInfo = useMemo(
+    () =>
+      calculateDuration(
+        form.start_date ?? null,
+        form.end_date ?? null
+      ),
+    [form.start_date, form.end_date]
+  );
 
-    const durationInfo = calculateDuration(
-      form.start_date,
-      form.end_date
-    );
-
-    return durationInfo.invalid
-      ? 0
-      : durationInfo.totalDays ?? 0;
-  }, [form.start_date, form.end_date]);
+  const duration = durationInfo.invalid
+    ? 0
+    : durationInfo.totalDays ?? 0;
 
   const isComplete = useMemo(() => {
     const title = String(form.title ?? "").trim();
-    const projectCode = String(
-      form.project_code ?? ""
-    ).trim();
     const projectType = String(form.type ?? "").trim();
+
     const municipality = String(
       form.municipality ?? ""
     ).trim();
+
     const address = String(
       form.address_line_1 ?? ""
     ).trim();
 
     if (!title) return false;
-    if (!projectCode) return false;
     if (!projectType) return false;
     if (!municipality) return false;
     if (!address) return false;
-    if (!form.start_date) return false;
-    if (!form.end_date) return false;
-
-    const start = new Date(form.start_date);
-    const end = new Date(form.end_date);
 
     if (
-      Number.isNaN(start.getTime()) ||
-      Number.isNaN(end.getTime())
+      !Array.isArray(form.specialities) ||
+      form.specialities.length === 0
     ) {
       return false;
     }
 
-    if (end < start) {
+    if (!form.start_date || !form.end_date) {
+      return false;
+    }
+
+    if (durationInfo.invalid) {
       return false;
     }
 
     return true;
   }, [
     form.title,
-    form.project_code,
     form.type,
     form.municipality,
     form.address_line_1,
     form.start_date,
     form.end_date,
+    form.specialities,
+    durationInfo.invalid,
   ]);
+
+  // =========================================================
+  // LOAD DRAFT
+  // =========================================================
 
   useEffect(() => {
     try {
-      const rawDraft =
-        window.localStorage.getItem(
-          DRAFT_STORAGE_KEY
-        );
+      const rawDraft = window.localStorage.getItem(
+        DRAFT_STORAGE_KEY
+      );
 
       if (!rawDraft) {
-        setDraftLoaded(true);
-        initialLoadRef.current = false;
         return;
       }
 
-      const parsed =
-        JSON.parse(rawDraft) as StoredProjectDraft;
+      const parsed = JSON.parse(
+        rawDraft
+      ) as StoredProjectDraft;
 
       if (
         !parsed ||
-        parsed.version !== DRAFT_VERSION ||
-        !parsed.form
+        !parsed.form ||
+        ![1, 2].includes(parsed.version ?? 0)
       ) {
         window.localStorage.removeItem(
           DRAFT_STORAGE_KEY
         );
 
-        setDraftLoaded(true);
-        initialLoadRef.current = false;
         return;
       }
+
+      const validSpecialityCodes = new Set(
+        PROJECT_SPECIALITIES.map(
+          (item) => item.value
+        )
+      );
+
+      const storedSpecialities = Array.isArray(
+        parsed.form.specialities
+      )
+        ? parsed.form.specialities.filter(
+            (value): value is ProjectSpeciality =>
+              typeof value === "string" &&
+              validSpecialityCodes.has(
+                value as ProjectSpeciality
+              )
+          )
+        : [];
 
       setForm({
         ...INITIAL_PROJECT,
         ...parsed.form,
+        specialities: [
+          ...new Set(storedSpecialities),
+        ],
+        teamMembers: Array.isArray(
+          parsed.form.teamMembers
+        )
+          ? parsed.form.teamMembers
+          : [],
       });
 
       setHasDraft(true);
@@ -236,13 +269,17 @@ export default function NewProjectForm({
           DRAFT_STORAGE_KEY
         );
       } catch {
-        // Ignore.
+        // Ignore storage errors.
       }
     } finally {
       setDraftLoaded(true);
       initialLoadRef.current = false;
     }
   }, []);
+
+  // =========================================================
+  // PERSIST DRAFT
+  // =========================================================
 
   const persistDraft = useCallback(
     (currentForm: ProjectFormState) => {
@@ -266,11 +303,16 @@ export default function NewProjectForm({
     []
   );
 
+  // =========================================================
+  // MANUAL DRAFT SAVE
+  // =========================================================
+
   const handleSaveDraft = useCallback(async () => {
-    if (savingDraft || submitting) {
+    if (savingDraft || submitting || submitted) {
       return;
     }
 
+    clearAutoSaveTimeout();
     setSavingDraft(true);
     setDraftSaveError(null);
     setFormError(null);
@@ -293,22 +335,28 @@ export default function NewProjectForm({
     }
   }, [
     form,
+    clearAutoSaveTimeout,
     persistDraft,
     savingDraft,
+    submitted,
     submitting,
   ]);
 
+  // =========================================================
+  // AUTOMATIC DRAFT SAVE
+  // =========================================================
+
   useEffect(() => {
-    if (!draftLoaded) {
-      return;
-    }
+    clearAutoSaveTimeout();
 
-    if (initialLoadRef.current) {
+    if (
+      !draftLoaded ||
+      initialLoadRef.current ||
+      submitted ||
+      submitting ||
+      savingDraft
+    ) {
       return;
-    }
-
-    if (autoSaveTimeoutRef.current) {
-      clearTimeout(autoSaveTimeoutRef.current);
     }
 
     const hasContent =
@@ -317,7 +365,8 @@ export default function NewProjectForm({
       Boolean(form.end_date) ||
       Boolean(
         String(form.description ?? "").trim()
-      );
+      ) ||
+      form.specialities.length > 0;
 
     if (!hasContent) {
       return;
@@ -341,20 +390,24 @@ export default function NewProjectForm({
       }
     }, 1000);
 
-    return () => {
-      if (autoSaveTimeoutRef.current) {
-        clearTimeout(autoSaveTimeoutRef.current);
-      }
-    };
-  }, [form, draftLoaded, persistDraft]);
+    return clearAutoSaveTimeout;
+  }, [
+    form,
+    draftLoaded,
+    persistDraft,
+    clearAutoSaveTimeout,
+    savingDraft,
+    submitted,
+    submitting,
+  ]);
 
   useEffect(() => {
-    return () => {
-      if (autoSaveTimeoutRef.current) {
-        clearTimeout(autoSaveTimeoutRef.current);
-      }
-    };
-  }, []);
+    return clearAutoSaveTimeout;
+  }, [clearAutoSaveTimeout]);
+
+  // =========================================================
+  // FORM CHANGES
+  // =========================================================
 
   function handleFormChange(
     changes: Partial<ProjectFormState>
@@ -368,10 +421,40 @@ export default function NewProjectForm({
     setDraftSaveError(null);
   }
 
+  // =========================================================
+  // SPECIALITY SELECTION
+  // =========================================================
+
+  function toggleSpeciality(
+    speciality: ProjectSpeciality
+  ) {
+    setForm((previous) => {
+      const alreadySelected =
+        previous.specialities.includes(speciality);
+
+      const specialities = alreadySelected
+        ? previous.specialities.filter(
+            (item) => item !== speciality
+          )
+        : [...previous.specialities, speciality];
+
+      return {
+        ...previous,
+        specialities,
+      };
+    });
+
+    setFormError(null);
+    setDraftSaveError(null);
+  }
+
+  // =========================================================
+  // NAVIGATION
+  // =========================================================
+
   const scrollToSection = useCallback(
     (section: SectionKey) => {
-      const element =
-        sectionRefs.current[section];
+      const element = sectionRefs.current[section];
 
       if (!element) {
         return;
@@ -385,12 +468,16 @@ export default function NewProjectForm({
     []
   );
 
+  // =========================================================
+  // CREATE PROJECT
+  // =========================================================
+
   async function handleSubmit(
     event: React.FormEvent<HTMLFormElement>
   ) {
     event.preventDefault();
 
-    if (submitting) {
+    if (submitting || savingDraft || submitted) {
       return;
     }
 
@@ -407,32 +494,11 @@ export default function NewProjectForm({
     setSubmitting(true);
 
     try {
-      /* ------------------------------------------------------------------ */
-      /* Cancel pending autosave                                            */
-      /* ------------------------------------------------------------------ */
-
-      if (autoSaveTimeoutRef.current) {
-        clearTimeout(autoSaveTimeoutRef.current);
-        autoSaveTimeoutRef.current = null;
-      }
-
-      /* ------------------------------------------------------------------ */
-      /* Prepare payload                                                     */
-      /* ------------------------------------------------------------------ */
+      clearAutoSaveTimeout();
 
       const payload = prepareProjectPayload(form);
 
-      /* ------------------------------------------------------------------ */
-      /* Create project                                                      */
-      /* ------------------------------------------------------------------ */
-
-      const {
-        project,
-      } = await createProject(payload);
-
-      /* ------------------------------------------------------------------ */
-      /* Validate response                                                   */
-      /* ------------------------------------------------------------------ */
+      const { project } = await createProjectAction(payload);
 
       if (!project?.project_id) {
         throw new Error(
@@ -440,27 +506,23 @@ export default function NewProjectForm({
         );
       }
 
-      /* ------------------------------------------------------------------ */
-      /* Remove saved draft                                                  */
-      /* ------------------------------------------------------------------ */
-
       try {
         window.localStorage.removeItem(
           DRAFT_STORAGE_KEY
         );
       } catch {
-        // Ignore.
+        // Ignore storage errors.
       }
 
       setHasDraft(false);
       setDraftSavedAt(null);
       setDraftSaveError(null);
 
-      /* ------------------------------------------------------------------ */
-      /* Success                                                             */
-      /* ------------------------------------------------------------------ */
-
       setCreatedProjectId(project.project_id);
+      setCreatedProjectCode(
+        project.project_code ?? null
+      );
+
       setSubmitted(true);
     } catch (error) {
       console.error(
@@ -478,7 +540,17 @@ export default function NewProjectForm({
     }
   }
 
+  // =========================================================
+  // DRAFT ACTIONS
+  // =========================================================
+
   function discardDraft() {
+    if (submitting || savingDraft) {
+      return;
+    }
+
+    clearAutoSaveTimeout();
+
     try {
       window.localStorage.removeItem(
         DRAFT_STORAGE_KEY
@@ -497,6 +569,31 @@ export default function NewProjectForm({
     setFormError(null);
   }
 
+  function resetForCreateAnother() {
+    clearAutoSaveTimeout();
+
+    try {
+      window.localStorage.removeItem(
+        DRAFT_STORAGE_KEY
+      );
+    } catch {
+      // Ignore storage errors.
+    }
+
+    setForm(INITIAL_PROJECT);
+    setCreatedProjectId(null);
+    setCreatedProjectCode(null);
+    setSubmitted(false);
+    setHasDraft(false);
+    setDraftSavedAt(null);
+    setFormError(null);
+    setDraftSaveError(null);
+  }
+
+  // =========================================================
+  // CANCEL
+  // =========================================================
+
   function handleCancelClick() {
     if (submitting || savingDraft) {
       return;
@@ -506,28 +603,15 @@ export default function NewProjectForm({
   }
 
   function confirmCancel() {
+    clearAutoSaveTimeout();
     setShowCancelConfirm(false);
 
     router.push("/management/projects");
   }
 
-  function resetForCreateAnother() {
-    try {
-      window.localStorage.removeItem(
-        DRAFT_STORAGE_KEY
-      );
-    } catch {
-      // Ignore.
-    }
-
-    setForm(INITIAL_PROJECT);
-    setCreatedProjectId(null);
-    setSubmitted(false);
-    setHasDraft(false);
-    setDraftSavedAt(null);
-    setFormError(null);
-    setDraftSaveError(null);
-  }
+  // =========================================================
+  // SUCCESS SCREEN
+  // =========================================================
 
   if (submitted && createdProjectId) {
     return (
@@ -544,12 +628,18 @@ export default function NewProjectForm({
     );
   }
 
+  // =========================================================
+  // FORM
+  // =========================================================
+
   return (
     <div className="min-h-screen bg-[#F7F7F5]">
       <form
         onSubmit={handleSubmit}
         className="mx-auto max-w-7xl px-4 py-8 lg:px-8"
       >
+        {/* HEADER */}
+
         <div className="mb-8">
           <div className="mb-4 flex items-center justify-between gap-4">
             <button
@@ -582,8 +672,8 @@ export default function NewProjectForm({
 
               <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
                 Registe as informações principais
-                do projecto, cliente, localização
-                e planeamento.
+                do projecto, especialidades, cliente,
+                localização e planeamento.
               </p>
             </div>
 
@@ -626,10 +716,11 @@ export default function NewProjectForm({
 
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_280px]">
           <div className="space-y-6">
+            {/* 01 - PROJECT INFORMATION */}
+
             <div
               ref={(element) => {
-                sectionRefs.current.information =
-                  element;
+                sectionRefs.current.information = element;
               }}
               className="scroll-mt-8 rounded-2xl border border-slate-200 bg-white"
             >
@@ -661,10 +752,11 @@ export default function NewProjectForm({
               </div>
             </div>
 
+            {/* 02 - SPECIALITIES */}
+
             <div
               ref={(element) => {
-                sectionRefs.current.client =
-                  element;
+                sectionRefs.current.specialities = element;
               }}
               className="scroll-mt-8 rounded-2xl border border-slate-200 bg-white"
             >
@@ -672,6 +764,139 @@ export default function NewProjectForm({
                 <div className="flex items-start gap-4">
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#002950] text-xs font-semibold text-white">
                     02
+                  </div>
+
+                  <div>
+                    <h2 className="text-base font-semibold text-slate-900">
+                      Especialidades
+                    </h2>
+
+                    <p className="mt-1 text-sm text-slate-500">
+                      Seleccione as áreas profissionais
+                      envolvidas no projecto.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-6">
+                <div className="mb-4">
+                  <p className="text-sm font-medium text-slate-700">
+                    Especialidades envolvidas
+                    <span className="ml-1 text-rose-500">
+                      *
+                    </span>
+                  </p>
+
+                  <p className="mt-1 text-xs leading-5 text-slate-500">
+                    Pode seleccionar uma ou várias
+                    especialidades. A selecção determina
+                    automaticamente a categoria do código
+                    do projecto.
+                  </p>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {PROJECT_SPECIALITIES.map(
+                    (speciality) => {
+                      const selected =
+                        form.specialities.includes(
+                          speciality.value
+                        );
+
+                      return (
+                        <button
+                          key={speciality.value}
+                          type="button"
+                          disabled={submitting}
+                          aria-pressed={selected}
+                          onClick={() =>
+                            toggleSpeciality(
+                              speciality.value
+                            )
+                          }
+                          className={`flex min-h-14 items-center justify-between rounded-xl border px-4 py-3 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#002950] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 ${
+                            selected
+                              ? "border-[#002950] bg-[#002950]/5"
+                              : "border-slate-200 bg-white"
+                          }`}
+                        >
+                          <span
+                            className={`text-sm font-medium ${
+                              selected
+                                ? "text-[#002950]"
+                                : "text-slate-700"
+                            }`}
+                          >
+                            {speciality.label}
+                          </span>
+
+                          <span
+                            className={`flex h-5 w-5 items-center justify-center rounded-md border ${
+                              selected
+                                ? "border-[#002950] bg-[#002950] text-white"
+                                : "border-slate-300 bg-white text-transparent"
+                            }`}
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                          </span>
+                        </button>
+                      );
+                    }
+                  )}
+                </div>
+
+                <div className="mt-5 rounded-lg bg-slate-50 px-4 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-slate-500">
+                      Especialidades seleccionadas
+                    </span>
+
+                    <span className="text-xs font-semibold text-slate-900">
+                      {form.specialities.length}
+                    </span>
+                  </div>
+
+                  {form.specialities.length > 0 ? (
+                    <p className="mt-2 text-sm text-slate-700">
+                      {PROJECT_SPECIALITIES.filter(
+                        (item) =>
+                          form.specialities.includes(
+                            item.value
+                          )
+                      )
+                        .map((item) => item.label)
+                        .join(" · ")}
+                    </p>
+                  ) : (
+                    <p className="mt-2 text-sm text-slate-400">
+                      Nenhuma especialidade seleccionada.
+                    </p>
+                  )}
+                </div>
+
+                {form.specialities.length > 0 && (
+                  <p className="mt-3 text-xs text-slate-500">
+                    {form.specialities.length === 1
+                      ? "O código será gerado com a sigla da especialidade seleccionada."
+                      : "O código será gerado com a categoria multidisciplinar MUL."}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* 03 - CLIENT */}
+
+            <div
+              ref={(element) => {
+                sectionRefs.current.client = element;
+              }}
+              className="scroll-mt-8 rounded-2xl border border-slate-200 bg-white"
+            >
+              <div className="border-b border-slate-100 px-6 py-5">
+                <div className="flex items-start gap-4">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#002950] text-xs font-semibold text-white">
+                    03
                   </div>
 
                   <div>
@@ -731,7 +956,8 @@ export default function NewProjectForm({
                       "/management/clients/create-client"
                     )
                   }
-                  className="mt-3 text-sm font-medium text-slate-700 underline underline-offset-4 transition hover:text-slate-900"
+                  disabled={submitting}
+                  className="mt-3 text-sm font-medium text-slate-700 underline underline-offset-4 transition hover:text-slate-900 disabled:opacity-50"
                 >
                   + Adicionar novo cliente
                 </button>
@@ -744,17 +970,18 @@ export default function NewProjectForm({
               </div>
             </div>
 
+            {/* 04 - LOCATION */}
+
             <div
               ref={(element) => {
-                sectionRefs.current.location =
-                  element;
+                sectionRefs.current.location = element;
               }}
               className="scroll-mt-8 rounded-2xl border border-slate-200 bg-white"
             >
               <div className="border-b border-slate-100 px-6 py-5">
                 <div className="flex items-start gap-4">
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#002950] text-xs font-semibold text-white">
-                    03
+                    04
                   </div>
 
                   <div>
@@ -779,17 +1006,18 @@ export default function NewProjectForm({
               </div>
             </div>
 
+            {/* 05 - TIMELINE */}
+
             <div
               ref={(element) => {
-                sectionRefs.current.timeline =
-                  element;
+                sectionRefs.current.timeline = element;
               }}
               className="scroll-mt-8 rounded-2xl border border-slate-200 bg-white"
             >
               <div className="border-b border-slate-100 px-6 py-5">
                 <div className="flex items-start gap-4">
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#002950] text-xs font-semibold text-white">
-                    04
+                    05
                   </div>
 
                   <div>
@@ -820,14 +1048,14 @@ export default function NewProjectForm({
 
                     <span className="text-sm font-semibold text-slate-900">
                       {duration}{" "}
-                      {duration === 1
-                        ? "dia"
-                        : "dias"}
+                      {duration === 1 ? "dia" : "dias"}
                     </span>
                   </div>
                 )}
               </div>
             </div>
+
+            {/* ERRORS */}
 
             {formError && (
               <div
@@ -854,6 +1082,8 @@ export default function NewProjectForm({
             )}
           </div>
 
+          {/* SIDEBAR */}
+
           <aside className="hidden lg:block">
             <div className="sticky top-8 space-y-4">
               <div className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -865,6 +1095,7 @@ export default function NewProjectForm({
                   {(
                     [
                       ["information", "Informações"],
+                      ["specialities", "Especialidades"],
                       ["client", "Cliente"],
                       ["location", "Localização"],
                       ["timeline", "Planeamento"],
@@ -876,7 +1107,7 @@ export default function NewProjectForm({
                       onClick={() =>
                         scrollToSection(section)
                       }
-                      className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm text-slate-700 transition hover:bg-slate-50"
+                      className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#002950]"
                     >
                       <span>{label}</span>
 
@@ -910,14 +1141,15 @@ export default function NewProjectForm({
                 </div>
 
                 <p className="mt-3 text-xs leading-5 text-slate-400">
-                  Preencha as informações
-                  obrigatórias para criar o
-                  projecto.
+                  Preencha as informações obrigatórias
+                  e seleccione pelo menos uma especialidade.
                 </p>
               </div>
             </div>
           </aside>
         </div>
+
+        {/* FOOTER ACTIONS */}
 
         <div className="sticky bottom-4 z-20 mt-8 rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-lg shadow-slate-900/5 backdrop-blur">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -929,8 +1161,8 @@ export default function NewProjectForm({
               </p>
 
               <p className="mt-0.5 text-xs text-slate-400">
-                Pode guardar o progresso como
-                rascunho a qualquer momento.
+                Pode guardar o progresso como rascunho
+                a qualquer momento.
               </p>
             </div>
 
@@ -938,9 +1170,7 @@ export default function NewProjectForm({
               <button
                 type="button"
                 onClick={handleCancelClick}
-                disabled={
-                  submitting || savingDraft
-                }
+                disabled={submitting || savingDraft}
                 className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Cancelar
@@ -950,9 +1180,7 @@ export default function NewProjectForm({
                 <button
                   type="button"
                   onClick={discardDraft}
-                  disabled={
-                    submitting || savingDraft
-                  }
+                  disabled={submitting || savingDraft}
                   className="rounded-lg border border-rose-200 px-4 py-2.5 text-sm font-medium text-rose-600 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Apagar rascunho
@@ -962,9 +1190,7 @@ export default function NewProjectForm({
               <button
                 type="button"
                 onClick={handleSaveDraft}
-                disabled={
-                  submitting || savingDraft
-                }
+                disabled={submitting || savingDraft}
                 className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {savingDraft ? (

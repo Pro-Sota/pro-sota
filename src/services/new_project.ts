@@ -1,65 +1,36 @@
+import { createClient } from "@/app/lib/supabase/server";
+import type { Json } from "@/app/lib/supabase/models";
 
-import { createClient } from "@/app/lib/supabase/client";
-import type { Database } from "@/app/lib/supabase/models";
-
-type ProjectInsert =
-    Database["public"]["Tables"]["projects"]["Insert"];
-
-type ProjectRow =
-    Database["public"]["Tables"]["projects"]["Row"];
-
-export const PROJECT_STATUSES = [
-    "Em curso",
-    "Em observação",
-    "Concluído",
-    "Em pausa",
-] as const;
-
-export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
-
-export type CreateProjectResult = {
-    project: ProjectRow;
+type CreateProjectPayload = {
+  project: Json;
+  specialities: string[];
 };
 
 export async function createProject(
-    projectInput: ProjectInsert
-): Promise<CreateProjectResult> {
-    const supabase = createClient();
+  payload: CreateProjectPayload
+) {
+  const supabase = await createClient();
 
-    const {
-        data: { user },
-        error: userError,
-    } = await supabase.auth.getUser();
-
-    if (userError) {
-        throw new Error(userError.message);
+  const { data, error } = await supabase.rpc(
+    "create_project_with_specialities",
+    {
+      p_project: payload.project,
+      p_specialities: payload.specialities,
     }
+  );
 
-    if (!user) {
-        throw new Error("Utilizador não autenticado.");
-    }
+  if (error) {
+    console.error("[createProject]", error);
+    throw new Error(error.message);
+  }
 
-    const projectData: ProjectInsert = {
-        ...projectInput,
-        status: projectInput.status ?? "Em observação",
-    };
+  if (!data) {
+    throw new Error(
+      "Não foi possível obter os dados do projecto criado."
+    );
+  }
 
-    const {
-        data: project,
-        error: projectError,
-    } = await supabase
-        .from("projects")
-        .insert(projectData)
-        .select()
-        .single();
-
-    if (projectError) {
-        throw new Error(projectError.message);
-    }
-
-    if (!project) {
-        throw new Error("O projecto não foi criado.");
-    }
-
-    return { project };
+  return {
+    project: data,
+  };
 }

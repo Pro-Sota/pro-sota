@@ -9,8 +9,8 @@ import {
   sendMessage,
   getMessageById,
   sendMessageWithAttachments,
+  markConversationAsRead,
 } from "@/services/messages";
-
 
 function validateId(value: string, label: string) {
   if (
@@ -42,6 +42,14 @@ export async function getMessagesAction(
 ) {
   validateId(conversationId, "Conversation ID");
   return getMessages({ conversationId });
+}
+
+export async function markConversationAsReadAction(
+  conversationId: string,
+) {
+  validateId(conversationId, "Conversation ID");
+
+  return markConversationAsRead(conversationId);
 }
 
 export async function sendMessageAction(
@@ -96,9 +104,9 @@ export async function getMessageRecipientsAction() {
   return getMessageRecipients();
 }
 
-
 export async function getMessageByIdAction(
   messageId: string,
 ) {
+  validateId(messageId, "Message ID");
   return getMessageById(messageId);
 }

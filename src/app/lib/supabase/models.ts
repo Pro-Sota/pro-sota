@@ -552,6 +552,40 @@ export type Database = {
           },
         ]
       }
+      conversation_reads: {
+        Row: {
+          conversation_id: string
+          last_read_at: string
+          profile_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          conversation_id: string
+          last_read_at?: string
+          profile_id: string
+        }
+        Update: {
+          conversation_id?: string
+          last_read_at?: string
+          profile_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "conversation_reads_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conversation_reads_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["profile_id"]
+          },
+        ]
+      }
       conversations: {
         Row: {
           conversation_type: string
@@ -2083,6 +2117,25 @@ export type Database = {
           },
         ]
       }
+      project_code_counters: {
+        Row: {
+          last_number: number
+          speciality_code: string
+          year: number
+        }
+        ComputedFields: never
+        Insert: {
+          last_number?: number
+          speciality_code: string
+          year: number
+        }
+        Update: {
+          last_number?: number
+          speciality_code?: string
+          year?: number
+        }
+        Relationships: []
+      }
       project_documents: {
         Row: {
           category: string | null
@@ -2784,6 +2837,40 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "projects"
             referencedColumns: ["project_id"]
+          },
+        ]
+      }
+      project_specialities: {
+        Row: {
+          created_at: string
+          project_id: string
+          speciality_id: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          project_id: string
+          speciality_id: number
+        }
+        Update: {
+          created_at?: string
+          project_id?: string
+          speciality_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_specialities_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["project_id"]
+          },
+          {
+            foreignKeyName: "project_specialities_speciality_id_fkey"
+            columns: ["speciality_id"]
+            isOneToOne: false
+            referencedRelation: "specialities"
+            referencedColumns: ["speciality_id"]
           },
         ]
       }
@@ -3611,6 +3698,37 @@ export type Database = {
           },
         ]
       }
+      specialities: {
+        Row: {
+          code: string
+          created_at: string
+          description: string | null
+          is_active: boolean
+          name: string
+          sort_order: number
+          speciality_id: number
+        }
+        ComputedFields: never
+        Insert: {
+          code: string
+          created_at?: string
+          description?: string | null
+          is_active?: boolean
+          name: string
+          sort_order?: number
+          speciality_id?: never
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          description?: string | null
+          is_active?: boolean
+          name?: string
+          sort_order?: number
+          speciality_id?: never
+        }
+        Relationships: []
+      }
       submission_files: {
         Row: {
           created_at: string
@@ -4338,9 +4456,72 @@ export type Database = {
         Args: { p_name: string }
         Returns: boolean
       }
+      create_contact_submission_with_specialities: {
+        Args: {
+          p_email: string
+          p_image_path: string
+          p_message: string
+          p_name: string
+          p_phone: string
+          p_speciality_codes: string[]
+          p_urgency: string
+        }
+        Returns: string
+      }
       create_missing_project_conversations: {
         Args: Record<PropertyKey, never>
         Returns: number
+      }
+      create_project_with_specialities: {
+        Args: { p_project: Json; p_specialities: string[] }
+        Returns: {
+          actual_end_date: string | null
+          actual_start_date: string | null
+          address_line_1: string | null
+          address_line_2: string | null
+          archived_at: string | null
+          budget: number | null
+          city: string | null
+          client_id: string | null
+          completion_percentage: number
+          contract_number: string | null
+          country: string | null
+          created_at: string | null
+          created_by: string | null
+          description: string | null
+          end_date: string | null
+          estimated_cost: number | null
+          external_reference: string | null
+          image: string | null
+          latitude: number | null
+          longitude: number | null
+          municipality: string
+          project_category: string
+          project_code: string
+          project_id: string
+          province: string | null
+          start_date: string | null
+          status: string | null
+          title: string
+          type: string | null
+          updated_at: string | null
+          urgency: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "projects"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      get_chat_summaries: {
+        Args: { p_conversation_ids: string[] }
+        Returns: {
+          conversation_id: string
+          last_message: string
+          last_message_at: string
+          unread_count: number
+        }[]
       }
       has_management_permission: {
         Args: { requested_permission: string }

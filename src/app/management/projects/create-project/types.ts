@@ -1,10 +1,35 @@
-import { Database } from "@/app/lib/supabase/models";
+import type { Database } from "@/app/lib/supabase/models";
 
-export type ProjectInsert = Database["public"]["Tables"]["projects"]["Insert"];
-export type TeamMember = Database["public"]["Tables"]["profiles"]["Row"];
-export type SelectableTeamMember = TeamMember & { isCustom?: boolean };
-export type ProjectFormState = ProjectInsert & {
+export type ProjectInsert =
+  Database["public"]["Tables"]["projects"]["Insert"];
+
+export type TeamMember =
+  Database["public"]["Tables"]["profiles"]["Row"];
+
+export type SelectableTeamMember = TeamMember & {
+  isCustom?: boolean;
+};
+
+export const PROJECT_SPECIALITIES = [
+  { value: "ARQ", label: "Arquitectura" },
+  { value: "ENG", label: "Engenharia" },
+  { value: "CON", label: "Construção" },
+  { value: "FIS", label: "Fiscalização" },
+  { value: "CNS", label: "Consultoria" },
+] as const;
+
+export type ProjectSpeciality =
+  (typeof PROJECT_SPECIALITIES)[number]["value"];
+
+export type ProjectFormState = Omit<
+  ProjectInsert,
+  | "project_code"
+  | "created_by"
+  | "created_at"
+  | "updated_at"
+> & {
   teamMembers: SelectableTeamMember[];
+  specialities: ProjectSpeciality[];
 };
 
 export interface DurationInfo {
@@ -20,27 +45,33 @@ export interface FormError {
 
 export const INITIAL_PROJECT: ProjectFormState = {
   budget: null,
-  created_at: null,
-  created_by: null,
   description: "",
   end_date: null,
   estimated_cost: null,
-  project_code: "",
   start_date: null,
   title: "",
   type: null,
-  updated_at: null,
   urgency: null,
   address_line_1: null,
   address_line_2: null,
-  province:null,
+  province: null,
   city: null,
-  country: null,
+  country: "Angola",
   latitude: null,
   longitude: null,
   municipality: "",
   client_id: null,
   teamMembers: [],
+  specialities: [],
+  status: "Em observação",
+  project_category: "Architecture",
+  contract_number: null,
+  external_reference: null,
+  actual_start_date: null,
+  actual_end_date: null,
+  completion_percentage: 0,
+  archived_at: null,
+  image: null,
 };
 
 export const REQUIRED_FOR_PROGRESS = [
@@ -50,7 +81,7 @@ export const REQUIRED_FOR_PROGRESS = [
   "address_line_1",
   "start_date",
   "end_date",
-  "project_code",
+  "specialities",
 ] as const;
 
 export const PROJECT_TYPES = [
