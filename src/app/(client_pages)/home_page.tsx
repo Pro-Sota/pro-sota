@@ -12,16 +12,29 @@ import ServicesSection from "./components/service_component";
 import BriefingSection from "./components/briefing_section";
 import ProjectsShowcase from "./components/projects";
 import Contact from "./components/contact_page";
+import SolutionsSection from "./components/solutions_section";
 
 import { services } from "./components/servicesData";
 
 import "../globals.css";
 import "../styles.css";
 import "../admin.css";
-import SolutionsSection from "./components/solutions_section";
+
+interface HomeProject {
+  id: string;
+  name: string;
+  category: string;
+  categories: string[];
+  year: string;
+  location: string;
+  summary: string;
+  description: string;
+  images: string[];
+  featured: boolean;
+}
 
 interface HomeClientProps {
-  projects: any[];
+  projects: HomeProject[];
 }
 
 const ROUTES = {
@@ -40,7 +53,6 @@ export default function HomeClient({
 
   return (
     <>
-      {/* Skip navigation */}
       <Link
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:bg-white focus:px-4 focus:py-2 focus:text-navy"
@@ -48,35 +60,26 @@ export default function HomeClient({
         Saltar para o conteúdo
       </Link>
 
-      {/* NAVIGATION */}
       <Nav />
 
       <main id="main">
-        {/* 01 — HERO */}
         <Hero />
 
-        {/* 02 — ABOUT */}
         <About />
 
-        {/* 03 — SERVICES */}
         <ServicesSection
           services={services}
           Routes={ROUTES}
         />
 
-          {/* 04 — SOLUÇÕES PRO SOTA */}
         <SolutionsSection />
 
-        {/* 04 — WHY PRO SOTA */}
         <WhyUs />
 
-        {/* 05 — PROJECT BRIEFING */}
         <BriefingSection />
 
-        {/* 06 — SELECTED PROJECTS */}
         <ProjectsShowcase projects={featuredProjects} />
 
-        {/* 07 — CONTACT */}
         <section
           id="contacto"
           className="scroll-mt-24 border-t border-line"
@@ -85,7 +88,6 @@ export default function HomeClient({
         </section>
       </main>
 
-      {/* FOOTER */}
       <Footer />
     </>
   );
