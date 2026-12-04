@@ -12,6 +12,7 @@ import {
   X,
   LoaderCircle,
   Ban,
+  ArrowUpRight,
 } from "lucide-react";
 import {
   useEffect,
@@ -59,6 +60,15 @@ export type CalendarEventDetails = {
   all_day: boolean;
   participants?: CalendarEventParticipant[];
   participant_ids?: string[];
+  relatedRoute?: string | null;
+  relatedActionLabel?: string | null;
+  relatedContextLabel?: string | null;
+  relatedRecordId?: string | null;
+  relatedRecordName?: string | null;
+  taskScope?: "project" | "personal" | "unknown" | null;
+  taskStatus?: string | null;
+  taskPriority?: string | null;
+  taskAssigneeName?: string | null;
 };
 
 type ViewEventModalProps = {
@@ -465,6 +475,14 @@ export default function ViewEventModal({
     if (onEditAction && canEdit && !isBusy) {
       onEditAction(selectedEvent);
     }
+  }
+
+  function handleOpenRelatedRecord() {
+    if (!selectedEvent.relatedRoute || isBusy) return;
+
+    const destination = selectedEvent.relatedRoute;
+    onCloseAction();
+    router.push(destination);
   }
 
   function openCancelConfirmation() {
@@ -881,6 +899,18 @@ export default function ViewEventModal({
             >
               Fechar
             </button>
+
+            {selectedEvent.relatedRoute && selectedEvent.relatedActionLabel && (
+              <button
+                type="button"
+                onClick={handleOpenRelatedRecord}
+                disabled={isBusy || showCancelConfirmation}
+                className="inline-flex items-center gap-2 rounded-lg bg-[#002950] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#003968] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#BD9655] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {selectedEvent.relatedActionLabel}
+                <ArrowUpRight className="h-4 w-4" />
+              </button>
+            )}
 
             {canEdit && (
               <button

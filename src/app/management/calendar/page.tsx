@@ -1,4 +1,3 @@
-
 import { getCalendarContacts } from "@/services/calendar_contacts";
 import {
     getCalendarEvents,
@@ -9,6 +8,16 @@ import { requireUser } from "@/app/lib/supabase/auth";
 import CalendarPageInit from "./calendar";
 
 const TIME_ZONE = "Africa/Luanda";
+
+type RelatedTask = {
+    task_id?: string | null;
+    title?: string | null;
+    project_id?: string | null;
+    start_date?: string | null;
+    due_date?: string | null;
+    status?: string | null;
+    priority?: string | null;
+};
 
 function validateDateOnly(date: string) {
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
@@ -89,31 +98,71 @@ export default async function CalendarPage() {
         ]);
 
     const events = dbEvents.map((event) => {
+        /*
+         * The task relation is the source of truth for task ownership.
+         * In particular, a task with project_id = null is personal even if
+         * its calendar event has a different event_type such as "deadline".
+         */
+        const task = (event.task ?? null) as RelatedTask | null;
+        const taskId = task?.task_id ?? event.task_id ?? null;
+        const isTaskEvent = Boolean(task && taskId);
+
+        const taskHasProjectRelation =
+            Boolean(task) &&
+            Object.prototype.hasOwnProperty.call(task, "project_id");
+
+        const taskProjectId = taskHasProjectRelation
+            ? task?.project_id ?? null
+            : event.project_id ?? event.project?.project_id ?? null;
+
+        const taskScope: "project" | "personal" | "unknown" | null =
+            isTaskEvent
+                ? taskHasProjectRelation
+                    ? taskProjectId
+                        ? "project"
+                        : "personal"
+                    : taskProjectId
+                        ? "project"
+                        : "unknown"
+                : null;
+
+        const projectId = isTaskEvent
+            ? taskScope === "project"
+                ? taskProjectId ?? undefined
+                : undefined
+            : event.project?.project_id ??
+              event.project_id ??
+              undefined;
+
+        const projectName = isTaskEvent
+            ? taskScope === "project"
+                ? event.project?.title ?? undefined
+                : undefined
+            : event.project?.title ?? undefined;
+
+        const isProjectEvent =
+            !isTaskEvent &&
+            Boolean(
+                event.project_id &&
+                event.project &&
+                (
+                    event.event_type === "project" ||
+                    event.event_type === "deadline"
+                )
+            );
+
         const date = formatDate(event.start_at);
-
-        const isTaskEvent = Boolean(
-            event.task_id && event.task
-        );
-
-        const isProjectEvent = Boolean(
-            event.project_id &&
-            event.project &&
-            (
-                event.event_type === "project" ||
-                event.event_type === "deadline"
-            )
-        );
 
         let startDate = date;
         let endDate = date;
 
-        if (isTaskEvent && event.task) {
-            startDate = event.task.start_date
-                ? formatDate(event.task.start_date)
+        if (isTaskEvent && task) {
+            startDate = task.start_date
+                ? formatDate(task.start_date)
                 : date;
 
-            endDate = event.task.due_date
-                ? formatDate(event.task.due_date)
+            endDate = task.due_date
+                ? formatDate(task.due_date)
                 : startDate;
         } else if (isProjectEvent && event.project) {
             startDate = event.project.start_date
@@ -138,23 +187,38 @@ export default async function CalendarPage() {
 
             type: event.event_type,
 
-            project: event.project?.title ?? undefined,
-            projectId:
-                event.project?.project_id ??
-                event.project_id ??
-                undefined,
+            project: projectName,
+            projectId,
+            project_id: projectId,
+            projectName,
+            projectTitle: projectName,
 
-            task: event.task?.title ?? undefined,
-            taskId:
-                event.task?.task_id ??
-                event.task_id ??
-                undefined,
+            task: task?.title ?? undefined,
+            taskId: taskId ?? undefined,
+            task_id: taskId ?? undefined,
+
+            // The client uses this source to distinguish a task event from
+            // a project deadline. Do not use event_type for this field.
+            source: isTaskEvent ? "task" : event.event_type,
+            sourceId: isTaskEvent
+                ? taskId ?? undefined
+                : event.event_id,
+            source_id: isTaskEvent
+                ? taskId ?? undefined
+                : event.event_id,
+
+            // Explicit classification prevents missing joins from being
+            // incorrectly interpreted as personal tasks.
+            taskScope,
+            task_scope: taskScope,
+
+            taskStatus: task?.status ?? undefined,
+            task_status: task?.status ?? undefined,
+            taskPriority: task?.priority ?? undefined,
+            task_priority: task?.priority ?? undefined,
 
             location: event.location ?? undefined,
             description: event.description ?? undefined,
-
-            source: event.event_type,
-            sourceId: event.event_id,
 
             event_id: event.event_id,
             created_by: event.created_by,

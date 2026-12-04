@@ -57,6 +57,7 @@ export type CalendarEvent = {
     task?: {
         task_id: string;
         title: string;
+        project_id: string | null;
         start_date: string | null;
         due_date: string | null;
     } | null;
@@ -488,11 +489,12 @@ export async function getCalendarEvents(options?: {
                 ? supabase
                     .from("tasks")
                     .select(`
-                        task_id,
-                        title,
-                        start_date,
-                        due_date
-                    `)
+            task_id,
+            project_id,
+            title,
+            start_date,
+            due_date
+        `)
                     .in("task_id", taskIds)
                 : Promise.resolve({ data: [], error: null }),
 
@@ -1091,13 +1093,9 @@ export async function getCalendarRangeEvents(): Promise<
             supabase,
             profileId,
         );
-
-        if (memberProjectIds.length === 0) {
-            return [];
-        }
     }
 
-    let projectsQuery = supabase
+    const projectsQuery = supabase
         .from("projects")
         .select(`
             project_id,
@@ -1108,7 +1106,16 @@ export async function getCalendarRangeEvents(): Promise<
         .or("start_date.not.is.null,end_date.not.is.null")
         .order("start_date", { ascending: true });
 
-    let tasksQuery = supabase
+    /**
+     * Do not restrict tasks to project memberships.
+     *
+     * Personal tasks have project_id = null and must also be
+     * available to their authorized owners/assignees.
+     *
+     * Supabase RLS must enforce which tasks the current user
+     * is allowed to read.
+     */
+    const tasksQuery = supabase
         .from("tasks")
         .select(`
             task_id,
@@ -1121,7 +1128,7 @@ export async function getCalendarRangeEvents(): Promise<
         .or("start_date.not.is.null,due_date.not.is.null")
         .order("start_date", { ascending: true });
 
-    let submissionsQuery = supabase
+    const submissionsQuery = supabase
         .from("submissions")
         .select(`
             submission_id,
@@ -1135,31 +1142,41 @@ export async function getCalendarRangeEvents(): Promise<
         `)
         .order("submitted_at", { ascending: true });
 
-    if (!isAdmin) {
-        projectsQuery = projectsQuery.in(
-            "project_id",
-            memberProjectIds,
-        );
+    /**
+     * Projects and submissions remain restricted to project
+     * memberships for non-admin users.
+     *
+     * Tasks are intentionally handled separately because they
+     * can be personal or project-related.
+     */
+    const visibleProjectsQuery =
+        !isAdmin && memberProjectIds.length > 0
+            ? projectsQuery.in("project_id", memberProjectIds)
+            : isAdmin
+                ? projectsQuery
+                : null;
 
-        tasksQuery = tasksQuery.in(
-            "project_id",
-            memberProjectIds,
-        );
-
-        submissionsQuery = submissionsQuery.in(
-            "project_id",
-            memberProjectIds,
-        );
-    }
+    const visibleSubmissionsQuery =
+        !isAdmin && memberProjectIds.length > 0
+            ? submissionsQuery.in("project_id", memberProjectIds)
+            : isAdmin
+                ? submissionsQuery
+                : null;
 
     const [
         projectsResult,
         tasksResult,
         submissionsResult,
     ] = await Promise.all([
-        projectsQuery,
+        visibleProjectsQuery
+            ? visibleProjectsQuery
+            : Promise.resolve({ data: [], error: null }),
+
         tasksQuery,
-        submissionsQuery,
+
+        visibleSubmissionsQuery
+            ? visibleSubmissionsQuery
+            : Promise.resolve({ data: [], error: null }),
     ]);
 
     if (projectsResult.error) {

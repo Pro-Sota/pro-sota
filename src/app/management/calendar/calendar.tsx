@@ -41,6 +41,24 @@ type CalendarEventWithCreator = CalendarEvent & {
   created_by?: string | null;
   event_id?: string;
   participant_ids?: string[];
+  projectId?: string | null;
+  project_id?: string | null;
+  projectName?: string | null;
+  projectTitle?: string | null;
+  taskId?: string | null;
+  task_id?: string | null;
+  taskScope?: "project" | "personal" | null;
+  task_scope?: "project" | "personal" | null;
+  taskStatus?: string | null;
+  task_status?: string | null;
+  taskPriority?: string | null;
+  task_priority?: string | null;
+  taskAssigneeName?: string | null;
+  task_assignee_name?: string | null;
+  submissionId?: string | null;
+  submission_id?: string | null;
+  sourceId?: string | null;
+  source_id?: string | null;
 };
 
 type CalendarPageInitProps = Parameters<typeof useCalendar>[0] &
@@ -54,56 +72,155 @@ type CalendarPageInitProps = Parameters<typeof useCalendar>[0] &
       user?: { id?: string | null } | null;
       userRole?: string | number | null;
     } | null;
+    /** Optional server action supplied by the calendar page for event deletion. */
+    onDeleteEvent?: (event: CalendarEventDetails) => Promise<void> | void;
   };
 
 /* -------------------------------------------------------------------------- */
 /* Event helpers                                                              */
 /* -------------------------------------------------------------------------- */
 
-function getSource(event: CalendarEvent) {
-  return event.source || event.type;
+function getSource(event: CalendarEvent): string {
+  return String(event.source || event.type);
 }
 
-function getGeneratedEventRoute(event: CalendarEvent): string | null {
+type RelatedEventNavigation = {
+  relatedRoute: string | null;
+  relatedActionLabel: string | null;
+  relatedContextLabel: string | null;
+  relatedRecordId: string | null;
+  relatedRecordName: string | null;
+  taskScope: "project" | "personal" | "unknown" | null;
+  taskStatus: string | null;
+  taskPriority: string | null;
+  taskAssigneeName: string | null;
+};
+
+function firstNonEmpty(...values: Array<string | null | undefined>) {
+  return (
+    values.find((value) => typeof value === "string" && value.trim())?.trim() ??
+    null
+  );
+}
+
+/**
+ * Resolve task ownership from the actual task/project relationship.
+ * An absent project field is not treated as proof of a personal task: it may
+ * mean the calendar query did not include the relationship.
+ */
+function getRelatedEventNavigation(
+  event: CalendarEvent,
+): RelatedEventNavigation {
   const source = getSource(event);
+  const related = event as CalendarEventWithCreator;
+  const projectId = firstNonEmpty(related.projectId, related.project_id);
+  const taskId = firstNonEmpty(related.taskId, related.task_id, related.sourceId, related.source_id);
+  const hasProjectRelation =
+    Object.prototype.hasOwnProperty.call(related, "projectId") ||
+    Object.prototype.hasOwnProperty.call(related, "project_id");
+  const explicitScope = related.taskScope ?? related.task_scope ?? null;
+  const taskScope: "project" | "personal" | "unknown" =
+    source === "project_task"
+      ? "project"
+      : source === "personal_task"
+        ? "personal"
+        : projectId
+          ? "project"
+          : hasProjectRelation &&
+              (related.projectId === null || related.project_id === null)
+            ? "personal"
+            : explicitScope ?? "unknown";
 
-  switch (source) {
-    case "project": {
-      const projectId =
-        event.projectId ||
-        event.sourceId ||
-        event.id;
+  const taskStatus = firstNonEmpty(
+    related.taskStatus,
+    related.task_status,
+  );
+  const taskPriority = firstNonEmpty(
+    related.taskPriority,
+    related.task_priority,
+  );
+  const taskAssigneeName = firstNonEmpty(
+    related.taskAssigneeName,
+    related.task_assignee_name,
+  );
+  const projectName = firstNonEmpty(related.projectName, related.projectTitle);
 
-      return projectId
-        ? `/management/projects/${encodeURIComponent(projectId)}`
-        : null;
-    }
+  if (source === "task" || source === "project_task" || source === "personal_task") {
+    const route =
+      taskId && taskScope === "project" && projectId
+        ? `/management/projects/${encodeURIComponent(projectId)}/tasks?taskId=${encodeURIComponent(taskId)}`
+        : taskId && taskScope === "personal"
+          ? `/management/my-tasks?taskId=${encodeURIComponent(taskId)}`
+          : null;
 
-    case "task": {
-      const taskId =
-        event.taskId ||
-        event.sourceId ||
-        event.id;
-
-      return taskId
-        ? `/management/tasks/${encodeURIComponent(taskId)}`
-        : null;
-    }
-
-    case "submission": {
-      const submissionId =
-        event.submissionId ||
-        event.sourceId ||
-        event.id;
-
-      return submissionId
-        ? `/management/submissions/${encodeURIComponent(submissionId)}`
-        : null;
-    }
-
-    default:
-      return null;
+    return {
+      relatedRoute: route,
+      relatedActionLabel: taskScope === "project"
+        ? "Abrir tarefa do projecto"
+        : taskScope === "personal"
+          ? "Abrir tarefa pessoal"
+          : null,
+      relatedContextLabel: taskScope === "project"
+        ? "Tarefa de projecto"
+        : taskScope === "personal"
+          ? "Tarefa pessoal"
+          : "Tarefa — contexto por confirmar",
+      relatedRecordId: taskId,
+      relatedRecordName: projectName,
+      taskScope,
+      taskStatus,
+      taskPriority,
+      taskAssigneeName,
+    };
   }
+
+  if (source === "project") {
+    const id = projectId || firstNonEmpty(related.sourceId, related.source_id) || event.id;
+    return {
+      relatedRoute: id ? `/management/projects/${encodeURIComponent(id)}` : null,
+      relatedActionLabel: "Abrir projecto",
+      relatedContextLabel: "Projecto",
+      relatedRecordId: id,
+      relatedRecordName: projectName,
+      taskScope: null,
+      taskStatus: null,
+      taskPriority: null,
+      taskAssigneeName: null,
+    };
+  }
+
+  if (source === "submission") {
+    const id =
+      firstNonEmpty(
+        related.submissionId,
+        related.submission_id,
+        related.sourceId,
+        related.source_id,
+      ) || event.id;
+    return {
+      relatedRoute: id ? `/management/submissions/${encodeURIComponent(id)}` : null,
+      relatedActionLabel: "Ver submissão",
+      relatedContextLabel: "Submissão",
+      relatedRecordId: id,
+      relatedRecordName: null,
+      taskScope: null,
+      taskStatus: null,
+      taskPriority: null,
+      taskAssigneeName: null,
+    };
+  }
+
+  return {
+    relatedRoute: null,
+    relatedActionLabel: null,
+    relatedContextLabel: null,
+    relatedRecordId: null,
+    relatedRecordName: null,
+    taskScope: null,
+    taskStatus: null,
+    taskPriority: null,
+    taskAssigneeName: null,
+  };
 }
 
 /**
@@ -126,9 +243,12 @@ function toEventDetails(
     event.end_at ||
     `${endDate}T${event.time || "00:00"}:00+01:00`;
 
+  const relatedNavigation = getRelatedEventNavigation(event);
+
   return {
     event_id: source.event_id ?? event.id,
     created_by: source.created_by ?? null,
+    ...relatedNavigation,
     title: event.title,
     event_type: event.type,
     start_at: startAt,
@@ -185,9 +305,9 @@ export default function CalendarPageInit({
   clients,
   suppliers,
   userInfo,
+  onDeleteEvent,
 }: CalendarPageInitProps) {
   const router = useRouter();
-
   const calendar = useCalendar({
     events,
     rangeEvents,
@@ -318,17 +438,10 @@ export default function CalendarPageInit({
   }
 
   /**
-   * Generated records navigate to their own modules.
-   * Actual calendar events open the calendar event details modal.
+   * Always show the event details first. Related records are opened through
+   * the contextual action inside the modal, using the task/project relation.
    */
   function handleSelectEvent(event: CalendarEvent) {
-    const generatedRoute = getGeneratedEventRoute(event);
-
-    if (generatedRoute) {
-      router.push(generatedRoute);
-      return;
-    }
-
     setSelectedEvent(toEventDetails(event));
     setIsEditEventOpen(false);
     setIsViewEventOpen(true);
@@ -399,10 +512,10 @@ export default function CalendarPageInit({
 
         <div className="min-w-0">
           <CalendarStats
-            monthCount={calendar.monthEvents.length}
-            todayCount={calendar.todayEvents.length}
-            nextSevenDaysCount={calendar.nextSevenDaysEvents.length}
-            upcomingDeadlinesCount={calendar.upcomingDeadlines.length}
+            monthCount={calendar.monthEvents.filter((event) => matchesStatusFilter(event, activeStatusFilter)).length}
+            todayCount={calendar.todayEvents.filter((event) => matchesStatusFilter(event, activeStatusFilter)).length}
+            nextSevenDaysCount={calendar.nextSevenDaysEvents.filter((event) => matchesStatusFilter(event, activeStatusFilter)).length}
+            upcomingDeadlinesCount={calendar.upcomingDeadlines.filter((event) => matchesStatusFilter(event, activeStatusFilter)).length}
           />
         </div>
 
@@ -511,6 +624,14 @@ export default function CalendarPageInit({
         currentUserRoleId={currentUserRoleId}
         onCloseAction={closeViewEventModal}
         onEditAction={handleEditEvent}
+        onDeleteAction={
+          onDeleteEvent
+            ? async (event) => {
+                await onDeleteEvent(event);
+                router.refresh();
+              }
+            : undefined
+        }
       />
 
       <EditMeetingModal
