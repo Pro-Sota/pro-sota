@@ -499,40 +499,62 @@ export default function ManagementMenu({
     >
       {/* HEADER */}
 
+      {/* HEADER */}
+
       <div
         className={[
           "relative flex h-20 shrink-0 items-center",
+          "justify-center px-2",
           "border-b border-[#BD9655]",
-          collapsed
-            ? "justify-center px-2"
-            : "justify-between px-4",
         ].join(" ")}
       >
         <Link
           href="/management"
           aria-label="Ir para a visão geral"
-          className="flex min-w-0 items-center justify-center"
+          className="relative flex h-14 w-[150px] shrink-0 items-center justify-center"
         >
-          {collapsed ? (
-            <Image
-              src="/images/logo2.png"
-              alt="PRO SOTA"
-              width={40}
-              height={40}
-           
-              priority
-            />
-          ) : (
-            <Image
-              src="/images/logo.png"
-              alt="PRO SOTA"
-              width={150}
-              height={60}
-              priority
-            />
-          )}
+          {/* Expanded logo */}
+          <Image
+            src="/images/logo.png"
+            alt="PRO SOTA"
+            width={150}
+            height={60}
+            priority
+            draggable={false}
+            className={[
+              "absolute left-0 top-1/2 block",
+              "h-auto w-[150px] -translate-y-1/2",
+              "object-contain",
+              "transition-[opacity,transform] duration-300 ease-in-out",
+              "will-change-[opacity,transform]",
+              collapsed
+                ? "pointer-events-none scale-95 opacity-0"
+                : "scale-100 opacity-100",
+            ].join(" ")}
+          />
+
+          {/* Collapsed logo */}
+          <Image
+            src="/images/logo2.png"
+            alt="PRO SOTA"
+            width={40}
+            height={40}
+            priority
+            draggable={false}
+            className={[
+              "absolute left-1/2 top-1/2 block",
+              "h-10 w-10 -translate-x-1/2 -translate-y-1/2",
+              "object-contain",
+              "transition-[opacity,transform] duration-300 ease-in-out",
+              "will-change-[opacity,transform]",
+              collapsed
+                ? "scale-100 opacity-100"
+                : "scale-95 opacity-0",
+            ].join(" ")}
+          />
         </Link>
 
+        {/* Expanded toggle */}
         {!collapsed && (
           <button
             type="button"
@@ -540,6 +562,7 @@ export default function ManagementMenu({
             aria-label="Recolher menu"
             aria-expanded={!collapsed}
             className={[
+              "absolute right-3 top-1/2 -translate-y-1/2",
               "flex h-8 w-8 shrink-0 items-center justify-center",
               "rounded-md text-gray-600 transition-colors",
               "hover:bg-gray-100 hover:text-[#BD9655]",
@@ -555,6 +578,7 @@ export default function ManagementMenu({
           </button>
         )}
 
+        {/* Collapsed toggle */}
         {collapsed && (
           <button
             type="button"

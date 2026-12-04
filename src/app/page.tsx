@@ -2,7 +2,7 @@
 import { getPublishedPortfolioProjects } from "@/services/portfolio";
 import HomeClient from "./(client_pages)/home_page";
 
-type DisplayProject = {
+export type DisplayProject = {
   id: string;
   name: string;
   category: string;
@@ -15,13 +15,16 @@ type DisplayProject = {
   featured: boolean;
 };
 
-function parseCategories(category: string): string[] {
+function getProjectImages(
+  coverImage: string | null,
+  galleryImages: string[] | null,
+): string[] {
   return [
     ...new Set(
-      category
-        .split(",")
-        .map((item) => item.trim())
-        .filter(Boolean),
+      [coverImage, ...(galleryImages ?? [])].filter(
+        (image): image is string =>
+          typeof image === "string" && image.trim().length > 0,
+      ).map((image) => image.trim()),
     ),
   ];
 }
@@ -30,24 +33,37 @@ export default async function HomePage() {
   const projects = await getPublishedPortfolioProjects();
 
   const displayProjects: DisplayProject[] = projects
-  .filter(
-    (project): project is typeof project & { id: string } =>
-      project.project_id !== null,
-  )
-  .map((project) => ({
-    id: project.id,
-    name: project.title,
-    category: project.project_type ?? "",
-    categories: project.services ?? [],
-    year: project.completion_date
-      ? new Date(`${project.completion_date}T00:00:00`).getFullYear().toString()
-      : "",
-    location: project.municipality ?? "",
-    summary: project.description ?? "",
-    description: project.description ?? "",
-    images: project.gallery_image_paths ?? [],
-    featured: project.is_featured ?? false,
-  }));
+    .filter(
+      (project) =>
+        typeof project.portfolio_project_id === "string" &&
+        project.portfolio_project_id.length > 0,
+    )
+    .map((project) => ({
+      id: project.portfolio_project_id,
+      name: project.title,
+      category: project.project_type ?? "",
+      categories: project.services ?? [],
+      year: project.completion_date
+        ? new Date(
+            `${project.completion_date}T00:00:00`,
+          ).getFullYear().toString()
+        : "",
+      location: project.municipality ?? "",
+      summary: project.summary ?? "",
+      description: project.description ?? "",
+      images: getProjectImages(
+        project.cover_image_path,
+        project.gallery_image_paths,
+      ),
+      featured: project.is_featured ?? false,
+    }))
+    .sort((a, b) => {
+      if (a.featured !== b.featured) {
+        return Number(b.featured) - Number(a.featured);
+      }
+
+      return (Number(b.year) || 0) - (Number(a.year) || 0);
+    });
 
   return (
     <main>
